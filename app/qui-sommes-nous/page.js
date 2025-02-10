@@ -14,9 +14,9 @@ export default function Pedagogie() {
           style={{ objectFit: "cover" }}
           className="w-full h-full"
         />
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black bg-opacity-50 text-white px-4 sm:px-8">
-          <h1 className="text-3xl md:text-5xl font-bold uppercase tracking-wide text-center">
-            Notre Pédagogie
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-white px-4 sm:px-8">
+          <h1 className="text-3xl md:text-5xl font-bold  tracking-wide text-center">
+            Qui sommes nous ? 
           </h1>
           <p className="sm:text-base mt-2 max-w-2xl text-center">
             Un projet éducatif basé sur l’inclusivité, le sport et la créativité.
