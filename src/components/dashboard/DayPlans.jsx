@@ -63,7 +63,6 @@ const MCSC_S2_KITCHEN_CHILDREN = [
   "Ludmila",
   "Lyna",
   "Ninon",
-  "Kenny",
   "Bilal",
   "Selma",
   "Aymen",
@@ -112,7 +111,7 @@ const MCSC_S2_KITCHEN_MENUS = [
   {
     id: "mcsc-s2-menu-stars",
     title: "Tasty crousty",
-    children: ["Louise", "Mila", "Noemie", "Ludmila", "Kenny", "Johan"],
+    children: ["Louise", "Mila", "Noemie", "Ludmila", "Johan"],
     menu: [
       "Tasty crousty.",
       "Melon et pasteque.",
