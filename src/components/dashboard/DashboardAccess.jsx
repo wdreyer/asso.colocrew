@@ -5,14 +5,14 @@ import Link from "next/link";
 import { collection, doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
-import { DASHBOARD_SECTIONS, effectiveDashboardSections } from "@/src/lib/dashboardAccess";
+import { DASHBOARD_SECTION_GROUPS, effectiveDashboardSections } from "@/src/lib/dashboardAccess";
 import { mapStaffAccount, staffAccountName } from "@/src/lib/staffAccounts";
 import { useAuth } from "@/src/contexts/AuthContext";
 import { dashboardFetch } from "@/src/lib/dashboardFetch";
 import RhNav from "@/src/components/dashboard/rh/RhNav";
 
 const SECTION_DETAILS = {
-  hr: "Équipe et fiches, contrats & paie, documents RH. Les comptes et les droits restent réservés aux administrateurs.",
+  hr: "Équipe, affectations, contrats & paie, documents RH. Les comptes et les droits restent réservés aux administrateurs.",
   overview: "Vue transversale, incluant les réservations et les contrats.",
   transport: "Inclut les dossiers voyageurs et les données d’équipe nécessaires aux convoyages.",
   finance: "Inclut les données de réservation, de transport et de paie utilisées en comptabilité.",
@@ -65,16 +65,21 @@ export function AccessForm({ account, onSaved, embedded = false }) {
         <form onSubmit={(event) => { event.preventDefault(); save(selection); }}>
           <fieldset disabled={saving}>
             <legend>Sections autorisées</legend>
-            <div className="dashboard-access-checkboxes">
-              {DASHBOARD_SECTIONS.map(({ section, label }) => (
-                <label key={section}>
-                  <input type="checkbox" checked={selection.includes(section)} onChange={(event) =>
-                    setSelection(event.target.checked ? [...selection, section] : selection.filter((value) => value !== section))
-                  } />
-                  <span><strong>{label}</strong>{SECTION_DETAILS[section] && <small>{SECTION_DETAILS[section]}</small>}</span>
-                </label>
-              ))}
-            </div>
+            {DASHBOARD_SECTION_GROUPS.map(({ id, label, sections }) => (
+              <section key={id} className="dashboard-access-group" aria-labelledby={id === "overview" ? undefined : `access-group-${id}`}>
+                {id !== "overview" && <h3 id={`access-group-${id}`}>{label}</h3>}
+                <div className="dashboard-access-checkboxes">
+                  {sections.map(({ section, label: sectionLabel }) => (
+                    <label key={section}>
+                      <input type="checkbox" checked={selection.includes(section)} onChange={(event) =>
+                        setSelection(event.target.checked ? [...selection, section] : selection.filter((value) => value !== section))
+                      } />
+                      <span><strong>{sectionLabel}</strong>{SECTION_DETAILS[section] && <small>{SECTION_DETAILS[section]}</small>}</span>
+                    </label>
+                  ))}
+                </div>
+              </section>
+            ))}
             <div className="dash-row-actions">
               <button type="submit" className="dash-btn dash-btn-primary">{saving ? "Enregistrement…" : "Enregistrer les droits"}</button>
               {initial.length > 0 && <button type="button" className="dash-btn" onClick={() => save([])}>Retirer tous les accès</button>}

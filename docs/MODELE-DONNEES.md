@@ -87,15 +87,15 @@ staffMemberIds: [memberId…]         // copie à plat pour les requêtes du por
 
 ## 6. RH
 
-Pages du dashboard (groupe « Ressources humaines », une adresse par section) :
-`/dashboard/rh` vue d'ensemble et choses à faire · `/rh/equipe` tableau de toute l'équipe, une
-ligne par personne (affectations, contrats, documents, fiche, compte, paie), filtrable par
-session (`?session=<id>`) · `/rh/equipe/<memberId>` fiche complète : profil, affectations &
-contrats, documents, compte & droits du dashboard (administrateurs), historique (`?onglet=…`,
-`?modifier=1`) · `/rh/contrats` et `/rh/documents` listes de travail transversales ·
-`/rh/deroules` déroulés de séjour (droit `dayPlans`) · `/rh/comptes` et `/rh/acces` demandes de
-compte et droits du dashboard (administrateurs seulement). Les pages RH partagent le droit `hr` ;
-`/dashboard/acces` et `/dashboard/rh/sejours` redirigent vers leur nouvelle page.
+Le menu **Gestion RH** regroupe l’équipe, les affectations par session, les contrats et la paie,
+les documents RH, les comptes équipe et les droits d’accès. `/dashboard/rh/affectations?session=<id>`
+ouvre les affectations d’une session. La fiche individuelle se trouve dans
+`/dashboard/rh/equipe/<memberId>`. Les pages de travail partagent le droit `hr`.
+Les comptes et les droits sont réservés aux administrateurs.
+
+Les déroulés se trouvent dans **Opérationnel & pédagogie**, à `/dashboard/deroules`,
+avec le droit `dayPlans`. Les anciennes adresses des déroulés redirigent vers les nouvelles.
+`/dashboard/acces` et `/dashboard/rh/sejours` redirigent aussi vers leur nouvelle page.
 
 - `staff_members/{memberId}` : la personne (identité, coordonnées, documents). Ajout :
   `accountUid` (compte Firebase lié), `email`.

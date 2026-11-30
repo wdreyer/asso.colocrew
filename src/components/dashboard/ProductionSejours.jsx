@@ -1401,7 +1401,7 @@ export default function ProductionSejours() {
     <div className="dash-page production-page">
       <header className="dash-page-header-row">
         <div className="dash-page-header">
-          <h1>Production de séjour</h1>
+          <h1>Séjours & budgets</h1>
           <p>Construis un séjour en simulation : semaines, capacité, RH, dépenses, marge, puis création de la fiche publique.</p>
         </div>
         <div className="accounting-actions">

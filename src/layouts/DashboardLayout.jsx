@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/src/contexts/AuthContext";
 
-import { DASHBOARD_NAV, canOpenDashboardItem } from "@/src/lib/dashboardAccess";
+import { DASHBOARD_NAV, canOpenDashboardItem, dashboardPathMatches } from "@/src/lib/dashboardAccess";
 
 function Icon({ type, size = 15 }) {
   const p = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round", stroke: "currentColor" };
@@ -47,8 +47,7 @@ export default function DashboardLayout({ children }) {
 
   const initials = useMemo(() => (currentUser?.email || "AD").slice(0, 2).toUpperCase(), [currentUser?.email]);
 
-  const isActive = (item) =>
-    item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(item.href + "/");
+  const isActive = (item) => dashboardPathMatches(pathname, item);
 
   const toggleGroup = (name) =>
     setClosedGroups((prev) => {
@@ -61,12 +60,12 @@ export default function DashboardLayout({ children }) {
 
   return (
     <div className={`ds-shell${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
-      <button className="ds-hamburger" onClick={() => setMobileOpen((v) => !v)} type="button" aria-label="Menu">
+      <button className="ds-hamburger" onClick={() => setMobileOpen((v) => !v)} type="button" aria-label="Menu" aria-expanded={mobileOpen} aria-controls="dashboard-sidebar">
         <span /><span /><span />
       </button>
       {mobileOpen && <div className="ds-backdrop" onClick={close} />}
 
-      <aside className={`ds-sidebar ${mobileOpen ? "is-open" : ""}`}>
+      <aside id="dashboard-sidebar" className={`ds-sidebar ${mobileOpen ? "is-open" : ""}`}>
         <div className="ds-brand">
           <div className="ds-brand-mark">CC</div>
           <div className="ds-brand-text">
@@ -84,7 +83,7 @@ export default function DashboardLayout({ children }) {
           </button>
         </div>
 
-        <nav className="ds-nav">
+        <nav className="ds-nav" aria-label="Menu du tableau de bord">
           {DASHBOARD_NAV.map((entry) => {
             if (!entry.group) {
               return (
@@ -92,6 +91,7 @@ export default function DashboardLayout({ children }) {
                   key={entry.href}
                   href={entry.href}
                   className={`ds-nav-item${isActive(entry) ? " is-active" : ""}`}
+                  aria-current={isActive(entry) ? "page" : undefined}
                   onClick={close}
                 >
                   <Icon type={entry.icon} size={14} />
@@ -102,50 +102,45 @@ export default function DashboardLayout({ children }) {
 
             const items = entry.items.filter(canOpen);
             if (!items.length) return null;
-            const groupOpen = !closedGroups.has(entry.group);
+            const active = items.some(isActive);
+            const groupOpen = !closedGroups.has(entry.id);
+            const groupId = `dashboard-nav-${entry.id}`;
             return (
-              <div key={entry.group} className="ds-nav-group">
-                <button type="button" className="ds-nav-group-header" onClick={() => toggleGroup(entry.group)}>
+              <div key={entry.id} className="ds-nav-group">
+                <button
+                  type="button"
+                  className={`ds-nav-group-header${active ? " is-active" : ""}`}
+                  aria-label={entry.group}
+                  aria-expanded={groupOpen}
+                  aria-controls={groupId}
+                  title={entry.group}
+                  onClick={() => toggleGroup(entry.id)}
+                >
+                  <Icon type={entry.icon} size={15} />
                   <span className="ds-nav-group-label">{entry.group}</span>
                   <svg
                     className={`ds-nav-group-chevron${groupOpen ? " is-open" : ""}`}
-                    width="9" height="9" viewBox="0 0 24 24" fill="none" strokeWidth="2.5"
-                    strokeLinecap="round" stroke="currentColor"
+                    width="10" height="10" viewBox="0 0 24 24" fill="none" strokeWidth="2.5"
+                    strokeLinecap="round" stroke="currentColor" aria-hidden="true"
                   >
                     <polyline points="6 9 12 15 18 9" />
                   </svg>
                 </button>
-                {groupOpen && (
-                  <div className="ds-nav-group-items">
-                    {items.map((item) => {
-                      const parentActive = isActive(item);
-                      const childActive = item.children?.some((c) => isActive(c));
-                      return (
-                        <div key={item.href}>
-                          <Link
-                            href={item.href}
-                            className={`ds-nav-item${parentActive || childActive ? " is-active" : ""}`}
-                            onClick={close}
-                          >
-                            <Icon type={item.icon} size={14} />
-                            {item.label}
-                          </Link>
-                          {item.children?.filter(canOpen).map((child) => (
-                            <Link
-                              key={child.href}
-                              href={child.href}
-                              className={`ds-nav-sub${isActive(child) ? " is-active" : ""}`}
-                              onClick={close}
-                            >
-                              <span className="ds-nav-sub-dot" aria-hidden="true" />
-                              {child.label}
-                            </Link>
-                          ))}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                <div id={groupId} className="ds-nav-group-items" hidden={!groupOpen}>
+                  {items.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`ds-nav-item${isActive(item) ? " is-active" : ""}`}
+                      aria-current={isActive(item) ? "page" : undefined}
+                      title={item.label}
+                      onClick={close}
+                    >
+                      <Icon type={item.icon} size={14} />
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
               </div>
             );
           })}

@@ -12,6 +12,7 @@ import Badge from "@/src/components/dashboard/ui/Badge";
 import Modal from "@/src/components/dashboard/ui/Modal";
 import { db, storage } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
+import { effectiveDashboardSections } from "@/src/lib/dashboardAccess";
 import { openContractPrint, openContractsBatchPrint } from "@/src/lib/contractTemplate";
 import { useToast } from "@/src/contexts/ToastContext";
 import { useAuth } from "@/src/contexts/AuthContext";
@@ -342,7 +343,7 @@ function SignatureSummary({ signatures, count }) {
 function AccountSummary({ account }) {
   if (!account) return <span className="dash-muted">Aucun</span>;
   const status = STAFF_ACCOUNT_STATUS[account.status] || STAFF_ACCOUNT_STATUS.pending;
-  const sections = account.status === "approved" && Array.isArray(account.dashboardSections) ? account.dashboardSections.length : 0;
+  const sections = effectiveDashboardSections(account).length;
   return (
     <span className="hr-team-badges">
       <Badge label={status.label} variant={status.variant} />
@@ -351,7 +352,7 @@ function AccountSummary({ account }) {
   );
 }
 
-function TeamView({ members, contracts, documents, accounts, sessions, season, isAdmin, canDayPlans, initialSession = "", onOpen, onNewContract, onBatchContracts }) {
+function TeamView({ members, contracts, documents, accounts, sessions, season, isAdmin, canDayPlans, initialSession = "", sessionOnly = false, onOpen, onNewContract, onBatchContracts }) {
   const [filter, setFilter] = useState(contracts.length ? "season" : "all");
   const [sessionId, setSessionId] = useState(initialSession);
   const session = sessions.find((entry) => entry.id === sessionId) || null;
@@ -459,7 +460,7 @@ function TeamView({ members, contracts, documents, accounts, sessions, season, i
   return (
     <div className="hr-team">
       <div className="hr-team-toolbar">
-        <div className="res-crm-pipeline" role="group" aria-label="Filtrer l’équipe">
+        {(!sessionOnly || session) && <div className="res-crm-pipeline" role="group" aria-label="Filtrer l’équipe">
           {filters.map((entry) => (
             <button key={entry.key} type="button" aria-pressed={filter === entry.key}
               className={`res-crm-chip${entry.tone ? ` is-${entry.tone}` : ""}${filter === entry.key ? " is-active" : ""}`}
@@ -468,9 +469,9 @@ function TeamView({ members, contracts, documents, accounts, sessions, season, i
               <span className="res-view-count">{sessionRows.filter(tests[entry.key]).length}</span>
             </button>
           ))}
-        </div>
-        <select className="dash-input hr-team-session" value={sessionId} onChange={(event) => setSessionId(event.target.value)} aria-label="Session">
-          <option value="">Toutes les sessions</option>
+        </div>}
+        <select className="dash-input hr-team-session" value={session?.id || ""} onChange={(event) => setSessionId(event.target.value)} aria-label="Session">
+          <option value="">{sessionOnly ? "Choisir une session" : "Toutes les sessions"}</option>
           {sessions.map((entry) => (
             <option key={entry.id} value={entry.id}>{entry.sejourName} · {entry.week} · {formatDateRange(entry.startDate, entry.endDate)}</option>
           ))}
@@ -489,12 +490,12 @@ function TeamView({ members, contracts, documents, accounts, sessions, season, i
           <div className="dash-row-actions">
             <button type="button" className="dash-btn dash-btn-primary" onClick={() => onNewContract(null, session)}>+ Contrat sur cette session</button>
             <button type="button" className="dash-btn" disabled={!sessionGroup.contracts.length} onClick={() => onBatchContracts(sessionGroup)}>PDF groupé recto-verso</button>
-            {canDayPlans && <Link className="dash-btn" href={`/dashboard/rh/deroules/${encodeURIComponent(session.id)}`}>Déroulé</Link>}
+            {canDayPlans && <Link className="dash-btn" href={`/dashboard/deroules/${encodeURIComponent(session.id)}`}>Déroulé</Link>}
           </div>
         </div>
       )}
 
-      <DataTable
+      {(!sessionOnly || session) && <DataTable
         columns={columns}
         data={visible}
         searchableKeys={["name", "email", "phone", "assignmentsText"]}
@@ -502,7 +503,7 @@ function TeamView({ members, contracts, documents, accounts, sessions, season, i
         onRowClick={(row) => onOpen(row.member)}
         emptyLabel={session ? "Personne sur cette session pour ce filtre." : "Personne ne correspond à ce filtre."}
         toolsInline
-      />
+      />}
     </div>
   );
 }
@@ -2127,7 +2128,7 @@ function RhOverview({ season, members, contracts, sessions, staffDocuments, pend
     progress.toSend && { href: "/dashboard/rh/contrats", label: `${progress.toSend} contrat${progress.toSend > 1 ? "s" : ""} à envoyer en signature` },
     incompleteMembers.length && { href: "/dashboard/rh/equipe", label: `${incompleteMembers.length} fiche${incompleteMembers.length > 1 ? "s" : ""} à compléter avant signature` },
     documentsToReview && { href: "/dashboard/rh/documents", label: `${documentsToReview} document${documentsToReview > 1 ? "s" : ""} à vérifier` },
-    sessionsWithoutDirection && { href: "/dashboard/rh/equipe", label: `${sessionsWithoutDirection} session${sessionsWithoutDirection > 1 ? "s" : ""} sans direction affectée` },
+    sessionsWithoutDirection && { href: "/dashboard/rh/affectations", label: `${sessionsWithoutDirection} session${sessionsWithoutDirection > 1 ? "s" : ""} sans direction affectée` },
     progress.toPay && { href: "/dashboard/rh/contrats", label: `${progress.toPay} salaire${progress.toPay > 1 ? "s" : ""} à régler (${currency(progress.netDue)} net)` },
   ].filter(Boolean);
 
@@ -2148,7 +2149,7 @@ function RhOverview({ season, members, contracts, sessions, staffDocuments, pend
         <RhOverviewCard href="/dashboard/rh/equipe" title="Équipe" value={members.length}
           caption={`${incompleteMembers.length} fiche${incompleteMembers.length > 1 ? "s" : ""} à compléter`}
           tone={incompleteMembers.length ? "warning" : ""} />
-        <RhOverviewCard href="/dashboard/rh/equipe" title="Sessions" value={`${sessions.length} session${sessions.length > 1 ? "s" : ""}`}
+        <RhOverviewCard href="/dashboard/rh/affectations" title="Affectations par session" value={`${sessions.length} session${sessions.length > 1 ? "s" : ""}`}
           caption={sessionsWithoutDirection ? `${sessionsWithoutDirection} sans direction` : "Toutes les sessions ont une direction"}
           tone={sessionsWithoutDirection ? "warning" : ""} />
         <RhOverviewCard href="/dashboard/rh/contrats" title="Contrats & paie" value={contracts.length}
@@ -2157,7 +2158,7 @@ function RhOverview({ season, members, contracts, sessions, staffDocuments, pend
         <RhOverviewCard href="/dashboard/rh/documents" title="Documents RH" value={documentsToReview}
           caption="à vérifier" tone={documentsToReview ? "warning" : ""} />
         {canDayPlans && (
-          <RhOverviewCard href="/dashboard/rh/deroules" title="Déroulés de séjour" value={`${sessions.length}`}
+          <RhOverviewCard href="/dashboard/deroules" title="Déroulés de séjour" value={`${sessions.length}`}
             caption="sessions à organiser jour par jour" />
         )}
         {isAdmin && (
@@ -2179,10 +2180,10 @@ function RhOverview({ season, members, contracts, sessions, staffDocuments, pend
                   <tr key={session.id}>
                     <td><strong>{session.sejourName}</strong> <span className="dash-muted">{session.week}</span></td>
                     <td>{formatDateRange(session.startDate, session.endDate)}</td>
-                    <td><Link href={`/dashboard/rh/equipe?session=${encodeURIComponent(session.id)}`}>{staff ? `${staff} personne${staff > 1 ? "s" : ""}` : "Personne"}</Link></td>
+                    <td><Link href={`/dashboard/rh/affectations?session=${encodeURIComponent(session.id)}`}>{staff ? `${staff} personne${staff > 1 ? "s" : ""}` : "Personne"}</Link></td>
                     <td>{direction ? <Badge label="Affectée" variant="success" /> : <Badge label="À affecter" variant="warning" />}</td>
                     {canDayPlans && (
-                      <td><Link className="dash-btn" href={`/dashboard/rh/deroules/${encodeURIComponent(session.id)}`}>Déroulé</Link></td>
+                      <td><Link className="dash-btn" href={`/dashboard/deroules/${encodeURIComponent(session.id)}`}>Déroulé</Link></td>
                     )}
                   </tr>
                 ))}
@@ -2198,6 +2199,7 @@ function RhOverview({ season, members, contracts, sessions, staffDocuments, pend
 const RH_VIEWS = {
   overview:  { title: "Ressources humaines", intro: "Ce qui reste à faire pour la saison, section par section." },
   equipe:    { title: "Équipe", intro: "Une ligne par personne : affectations, contrats, documents et compte. Cliquez sur quelqu’un pour ouvrir sa fiche." },
+  affectations: { title: "Affectations par session", intro: "Sélectionnez une session pour voir son équipe et y affecter une personne." },
   fiche:     { title: "Fiche", intro: "" },
   contrats:  { title: "Contrats & paie", intro: "Tous les contrats de la saison : signature DocuSign, déclarations et paiement des salaires." },
   documents: { title: "Documents RH", intro: "Toutes les pièces de l’équipe, à vérifier et valider." },
@@ -2221,7 +2223,8 @@ export default function HumanResources({ view = "overview", memberId = "", start
 
   const { activeSeason, archivedSeasons, seasons: seasonDocs } = useSeasons();
   const catalog = useSessionCatalog();
-  const season = seasonChoice || activeSeason;
+  const linkedSeason = catalog.byId.get(initialSession)?.season;
+  const season = seasonChoice || (linkedSeason && !archivedSeasons.has(linkedSeason) ? linkedSeason : activeSeason);
 
   // Saisons consultables ici : uniquement les non archivées (les archives sont dans /dashboard/archives).
   const seasonOptions = useMemo(() => {
@@ -2915,7 +2918,9 @@ export default function HumanResources({ view = "overview", memberId = "", start
             isAdmin={isAdmin}
             canDayPlans={isAdmin || sections.includes("dayPlans")}
           />}
-          {tab === "equipe" && <TeamView
+          {(tab === "equipe" || tab === "affectations") && <TeamView
+            key={tab + ":" + initialSession}
+            sessionOnly={tab === "affectations"}
             members={members}
             contracts={contracts}
             documents={staffDocuments}

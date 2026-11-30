@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/src/contexts/AuthContext";
-import { HR_NAV_ITEMS, canOpenDashboardItem } from "@/src/lib/dashboardAccess";
+import { HR_NAV_ITEMS, canOpenDashboardItem, dashboardPathMatches } from "@/src/lib/dashboardAccess";
 
 /**
  * Onglets de l'espace RH : chaque onglet est une page (adresse partageable), filtrée selon les
@@ -16,12 +16,10 @@ export default function RhNav({ counts = {}, alerts = [] }) {
   const items = HR_NAV_ITEMS.filter((item) => canOpenDashboardItem(item, isAdmin, sections));
   if (items.length < 2) return null;
 
-  const isActive = (item) => (item.exact
-    ? pathname === item.href
-    : pathname === item.href || pathname.startsWith(item.href + "/"));
+  const isActive = (item) => dashboardPathMatches(pathname, item);
 
   return (
-    <nav className="hr-main-nav" aria-label="Ressources humaines">
+    <nav className="hr-main-nav" aria-label="Gestion RH">
       {items.map((item) => {
         const count = counts[item.href];
         return (

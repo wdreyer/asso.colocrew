@@ -1,7 +1,7 @@
 import nodemailer from "nodemailer";
 
 /**
- * POST /api/send-email-admin
+ * POST /api/send-email
  * Gère les mails pour les formulaires "candidature" et "contact".
  */
 export async function POST(request) {
@@ -16,6 +16,14 @@ export async function POST(request) {
         JSON.stringify({ error: "formType non valide pour cet endpoint" }),
         { status: 400 }
       );
+    }
+
+    const contactEmail = typeof email === "string" ? email.trim() : "";
+    if (formType === "contact" && (
+      !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(contactEmail)
+      || typeof message !== "string" || !message.trim()
+    )) {
+      return Response.json({ error: "Indiquez une adresse e-mail et un message." }, { status: 400 });
     }
 
     // Configuration du transporteur SMTP (Sendinblue / Brevo)
@@ -42,23 +50,23 @@ export async function POST(request) {
         <p><strong>Téléphone :</strong> ${telephone}</p>
         <p><strong>Message de motivation :</strong><br/>${message}</p>
       `;
-    } else if (formType === "contact") {
-      subject = "Nouveau message de contact";
-      htmlContent = `
-        <h1>Nouveau message de contact</h1>
-        <p><strong>Nom :</strong> ${nom}</p>
-        <p><strong>Prénom :</strong> ${prenom}</p>
-        <p><strong>Email :</strong> ${email}</p>
-        <p><strong>Téléphone :</strong> ${telephone}</p>
-        <p><strong>Message :</strong><br/>${message}</p>
-      `;
     }
 
     const mailOptions = {
       from: `"Colocrew Contact" <contact@colocrew.com>`,
       to: "contact@colocrew.com",
-      subject,
-      html: htmlContent,
+      ...(formType === "contact" ? {
+        subject: "Nouveau message de contact",
+        replyTo: { address: contactEmail, name: "" },
+        text: [
+          "Nouveau message de contact",
+          [prenom, nom].filter(Boolean).join(" "),
+          "E-mail : " + contactEmail,
+          typeof telephone === "string" && telephone.trim() ? "Téléphone : " + telephone.trim() : "",
+          "",
+          message.trim(),
+        ].join("\n"),
+      } : { subject, html: htmlContent }),
     };
 
     // Envoi de l'e-mail admin

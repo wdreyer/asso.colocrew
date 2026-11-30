@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { collection, getDocs } from "firebase/firestore";
 import { useRouter } from "next/navigation";
+import DashboardAreas from "@/src/components/dashboard/DashboardAreas";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { isArchivedRecord, seasonOfDate, seasonOfRecord, useSeasons } from "@/src/lib/seasons";
@@ -50,38 +51,10 @@ function IconFinance() {
     </svg>
   );
 }
-function IconUsers() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor">
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-    </svg>
-  );
-}
-function IconTransport() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor">
-      <rect x="1" y="3" width="15" height="13" rx="2" /><path d="M16 8h4l3 4v4h-7V8z" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" />
-    </svg>
-  );
-}
-function IconProduction() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor">
-      <path d="M4 19V5" /><path d="M4 19h16" /><path d="M8 16V9" /><path d="M13 16V7" /><path d="M18 16v-4" /><path d="M7 4h11l2 3-2 3H7z" />
-    </svg>
-  );
-}
 function IconPlus() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" strokeWidth="2.5" strokeLinecap="round" stroke="currentColor">
       <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
-function IconArrow() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor">
-      <path d="M5 12h14M13 6l6 6-6 6" />
     </svg>
   );
 }
@@ -102,19 +75,6 @@ function contractSessionId(contract, sessions) {
   );
   return match?.id || "";
 }
-
-/* ─── Quick actions config ───────────────────────────────────────────── */
-const QUICK_ACTIONS = [
-  { label: "Séjours en vente", sub: "Créer les fiches publiques", href: "/dashboard/sejours", icon: <IconSun /> },
-  { label: "Production séjour", sub: "Simuler rentabilité et coûts", href: "/dashboard/production", icon: <IconProduction /> },
-  { label: "Réservations", sub: "Gérer et valider", href: "/dashboard/reservations", icon: <IconCalendar /> },
-  { label: "Suivi financier", sub: "CA, paiements et restes", href: "/dashboard/finances", icon: <IconFinance /> },
-  { label: "Ressources humaines", sub: "Contrats, équipes, paies", href: "/dashboard/rh", icon: <IconUsers /> },
-  { label: "Convoyages", sub: "Trajets, billets, convocations", href: "/dashboard/transport", icon: <IconTransport /> },
-  { label: "Ajouter des médias", sub: "Photos et galeries", href: "/dashboard/medias", icon: <IconImage /> },
-  { label: "Témoignages", sub: "Retours qualitatifs", href: "/dashboard/temoignages", icon: <IconQuote /> },
-  { label: "Pages du site", sub: "Contenu éditorial", href: "/dashboard/pages", icon: null },
-];
 
 /* ─── Helpers ────────────────────────────────────────────────────────── */
 function tsToMs(value) {
@@ -445,7 +405,7 @@ export default function Overview() {
       </section>
 
       {/* Two-column row */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr", gap: 16 }}>
+      <div className="dash-overview-layout">
         {/* Recent activity */}
         <section className="dash-section">
           <div className="dash-section-head">
@@ -504,30 +464,7 @@ export default function Overview() {
           )}
         </section>
 
-        {/* Quick actions */}
-        <section className="dash-section">
-          <div className="dash-section-head">
-            <h2>Accès rapides</h2>
-          </div>
-          <div className="dash-quick-grid">
-            {QUICK_ACTIONS.map((action) => (
-              <button
-                key={action.href}
-                type="button"
-                className="dash-quick-btn"
-                onClick={() => router.push(action.href)}
-              >
-                <span className="dash-quick-btn-icon">
-                  {action.icon || <IconArrow />}
-                </span>
-                <span>
-                  <span style={{ display: "block", fontWeight: 700, fontSize: 13 }}>{action.label}</span>
-                  <span style={{ display: "block", fontSize: 11.5, color: "var(--dash-muted)", fontWeight: 400 }}>{action.sub}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
+        <DashboardAreas />
       </div>
 
       {/* Occupation des séjours + équipes */}

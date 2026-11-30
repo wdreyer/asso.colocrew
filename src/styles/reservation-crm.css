@@ -73,6 +73,7 @@
 .dashboard-access-list button[aria-pressed="true"] { border-color: #b8336a; background: #fff6fa; }
 .dashboard-access-list button span, .dashboard-access-checkboxes small { color: var(--dash-muted); font-size: .875rem; }
 .dashboard-access-form legend { padding: 9px 0; font-weight: 600; }
+.dashboard-access-group h3 { margin: 0 0 7px; font-size: .9rem; font-weight: 700; }
 .dashboard-access-checkboxes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));

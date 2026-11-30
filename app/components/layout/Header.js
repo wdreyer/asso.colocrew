@@ -17,7 +17,6 @@ import {
 import { auth, db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import WhatsAppLink, { WHATSAPP_NUMBER } from "./WhatsAppLink";
-import VisitorWebChat from "./VisitorWebChat";
 import { formatAgesLabel, formatSessionsLabel, usePublicSejours } from "@/src/lib/usePublicSejours";
 import { formatHolidayZones, sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 
@@ -529,7 +528,7 @@ const INPUT_STYLE = {
 
 function ContactWidget() {
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState("chat");
+  const [tab, setTab] = useState("form");
   const [form, setForm] = useState({ telephone: "", email: "", message: "" });
   const [status, setStatus] = useState("idle"); // "idle" | "sending" | "sent" | "error"
 
@@ -565,14 +564,13 @@ function ContactWidget() {
     <div className="fixed bottom-20 right-5 z-[65] md:bottom-6">
       {!open ? (
         <div className="flex items-center justify-end gap-2.5">
-          <WhatsAppLink className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#087548] px-3.5 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#065b38] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087548]" />
           <button
             type="button"
-            onClick={() => { setTab("chat"); setOpen(true); }}
+            onClick={() => { setTab("form"); setOpen(true); }}
             className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#a82d61] px-4 text-sm font-bold text-white shadow-lg transition-colors hover:bg-[#8f2451] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a82d61]"
-            aria-expanded={open}
+            aria-label="Nous contacter"
           >
-            <FaComments size={18} aria-hidden="true" /> Chat
+            <FaComments size={18} aria-hidden="true" /> Contact
           </button>
         </div>
       ) : (
@@ -586,7 +584,7 @@ function ContactWidget() {
 
           {/* Onglets */}
           <div style={{ display: "flex", borderBottom: "1px solid #f0e8f5" }}>
-            {[{ key: "chat", label: "Chat" }, { key: "form", label: "Formulaire" }, { key: "coords", label: "Coordonnées" }].map(({ key, label }) => (
+            {[{ key: "form", label: "Message" }, { key: "coords", label: "Coordonnées" }].map(({ key, label }) => (
               <button
                 key={key}
                 type="button"
@@ -603,8 +601,6 @@ function ContactWidget() {
             ))}
           </div>
 
-          {tab === "chat" && <VisitorWebChat />}
-
           {/* Onglet formulaire */}
           {tab === "form" && (
             <div style={{ padding: 16 }}>
@@ -612,14 +608,17 @@ function ContactWidget() {
                 <div style={{ textAlign: "center", padding: "20px 0" }}>
                   <p style={{ fontSize: "1.5rem", marginBottom: 8 }}>✅</p>
                   <p style={{ fontSize: "0.85rem", fontWeight: 700, color: "#1e1040", marginBottom: 4 }}>Message envoyé !</p>
-                  <p style={{ fontSize: "0.75rem", color: "#7a6f90", marginBottom: 16 }}>On vous répond sous 24h.</p>
+                  <p style={{ fontSize: "0.75rem", color: "#7a6f90", marginBottom: 16 }}>On vous répondra par e-mail.</p>
                   <button type="button" onClick={reset} style={{ fontSize: "0.78rem", color: "#B8336A", fontWeight: 700, background: "none", border: "none", cursor: "pointer", textDecoration: "underline" }}>Envoyer un autre message</button>
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  <p style={{ margin: 0, fontSize: "0.8rem", color: "#645c79" }}>Laissez-nous un message. On vous répondra par e-mail.</p>
                   <div>
-                    <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#7a6f90", display: "block", marginBottom: 4 }}>Téléphone</label>
+                    <label htmlFor="contact-widget-phone" style={{ fontSize: "0.72rem", fontWeight: 700, color: "#7a6f90", display: "block", marginBottom: 4 }}>Téléphone</label>
                     <input
+                      id="contact-widget-phone"
+                      autoComplete="tel"
                       type="tel"
                       placeholder="06 00 00 00 00"
                       value={form.telephone}
@@ -628,8 +627,10 @@ function ContactWidget() {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#7a6f90", display: "block", marginBottom: 4 }}>Email *</label>
+                    <label htmlFor="contact-widget-email" style={{ fontSize: "0.72rem", fontWeight: 700, color: "#7a6f90", display: "block", marginBottom: 4 }}>Email *</label>
                     <input
+                      id="contact-widget-email"
+                      autoComplete="email"
                       type="email"
                       placeholder="vous@email.com"
                       required
@@ -639,8 +640,9 @@ function ContactWidget() {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#7a6f90", display: "block", marginBottom: 4 }}>Message *</label>
+                    <label htmlFor="contact-widget-message" style={{ fontSize: "0.72rem", fontWeight: 700, color: "#7a6f90", display: "block", marginBottom: 4 }}>Message *</label>
                     <textarea
+                      id="contact-widget-message"
                       placeholder="Votre question ou message…"
                       required
                       rows={4}
@@ -650,14 +652,14 @@ function ContactWidget() {
                     />
                   </div>
                   {status === "error" && (
-                    <p style={{ fontSize: "0.72rem", color: "#e11d48", margin: 0 }}>Une erreur est survenue. Réessayez.</p>
+                    <p role="alert" style={{ fontSize: "0.72rem", color: "#e11d48", margin: 0 }}>Une erreur est survenue. Réessayez.</p>
                   )}
                   <button
                     type="submit"
                     disabled={status === "sending"}
                     style={{ background: "#B8336A", color: "#fff", border: "none", borderRadius: 100, padding: "10px 0", fontSize: "0.82rem", fontWeight: 700, cursor: "pointer", transition: "background 0.18s", opacity: status === "sending" ? 0.7 : 1 }}
                   >
-                    {status === "sending" ? "Envoi…" : "Envoyer →"}
+                    {status === "sending" ? "Envoi…" : "Envoyer"}
                   </button>
                 </form>
               )}
