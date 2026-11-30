@@ -81,6 +81,13 @@ service cloud.firestore {
       allow update: if onlyArchiveChanges();
     }
 
+    match /webchat_threads/{id} {
+      allow read: if hasSection(['webchat']);
+      match /messages/{messageId} {
+        allow read: if hasSection(['webchat']);
+      }
+    }
+
     match /reservations/{id} {
       allow read: if hasSection(['reservations', 'finance', 'archives', 'overview', 'transport', 'communication']);
       allow create, update, delete: if hasSection(['reservations']);

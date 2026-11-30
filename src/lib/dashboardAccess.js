@@ -34,6 +34,7 @@ export const DASHBOARD_NAV = [
   {
     group: "Communication",
     items: [
+      { label: "Chat du site", href: "/dashboard/chat", icon: "mail", section: "webchat" },
       { label: "Emails familles", href: "/dashboard/communication", icon: "send", section: "communication" },
       { label: "Campagnes", href: "/dashboard/campagnes", icon: "mail", section: "campaigns" },
     ],

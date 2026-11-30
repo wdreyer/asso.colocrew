@@ -17,6 +17,7 @@ import {
 import { auth, db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import WhatsAppLink, { WHATSAPP_NUMBER } from "./WhatsAppLink";
+import VisitorWebChat from "./VisitorWebChat";
 import { formatAgesLabel, formatSessionsLabel, usePublicSejours } from "@/src/lib/usePublicSejours";
 import { formatHolidayZones, sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 
@@ -528,7 +529,7 @@ const INPUT_STYLE = {
 
 function ContactWidget() {
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState("form"); // "form" | "coords"
+  const [tab, setTab] = useState("chat");
   const [form, setForm] = useState({ telephone: "", email: "", message: "" });
   const [status, setStatus] = useState("idle"); // "idle" | "sending" | "sent" | "error"
 
@@ -567,30 +568,30 @@ function ContactWidget() {
           <WhatsAppLink className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#087548] px-3.5 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#065b38] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087548]" />
           <button
             type="button"
-            onClick={() => setOpen(true)}
-            style={{ background: "#B8336A", borderRadius: "50%", padding: 16, color: "#fff", boxShadow: "0 10px 28px rgba(184,51,106,0.38)", border: "none", cursor: "pointer", transition: "transform 0.18s, background 0.18s" }}
-            className="hover:-translate-y-1 hover:bg-[#982a57]"
-            aria-label="Nous contacter"
+            onClick={() => { setTab("chat"); setOpen(true); }}
+            className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#a82d61] px-4 text-sm font-bold text-white shadow-lg transition-colors hover:bg-[#8f2451] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a82d61]"
+            aria-expanded={open}
           >
-            <FaComments size={20} />
+            <FaComments size={18} aria-hidden="true" /> Chat
           </button>
         </div>
       ) : (
-        <div style={{ width: 320, border: "1px solid #eadfce", background: "#fff", borderRadius: 14, overflow: "hidden", boxShadow: "0 20px 48px rgba(25,17,44,0.22)" }}>
+        <div style={{ width: "min(320px, calc(100vw - 2.5rem))", maxHeight: "calc(100dvh - 7rem)", border: "1px solid #eadfce", background: "#fff", borderRadius: 14, overflowY: "auto", boxShadow: "0 20px 48px rgba(25,17,44,0.22)" }}>
 
           {/* Header */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "#21153c", padding: "12px 16px", color: "#fff" }}>
             <p style={{ margin: 0, fontSize: "0.78rem", fontWeight: 700, letterSpacing: "0.08em" }}>NOUS CONTACTER</p>
-            <button type="button" onClick={() => { setOpen(false); reset(); }} style={{ background: "none", border: "none", color: "#fff", cursor: "pointer" }}><FaTimes /></button>
+            <button type="button" aria-label="Fermer la fenêtre de contact" onClick={() => { setOpen(false); reset(); }} style={{ background: "none", border: "none", color: "#fff", cursor: "pointer" }}><FaTimes /></button>
           </div>
 
           {/* Onglets */}
           <div style={{ display: "flex", borderBottom: "1px solid #f0e8f5" }}>
-            {[{ key: "form", label: "Message" }, { key: "coords", label: "Coordonnées" }].map(({ key, label }) => (
+            {[{ key: "chat", label: "Chat" }, { key: "form", label: "Formulaire" }, { key: "coords", label: "Coordonnées" }].map(({ key, label }) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => setTab(key)}
+                aria-pressed={tab === key}
                 style={{
                   flex: 1, padding: "10px 0", fontSize: "0.78rem", fontWeight: 700,
                   border: "none", cursor: "pointer", background: tab === key ? "#fff" : "#fdf8fc",
@@ -601,6 +602,8 @@ function ContactWidget() {
               >{label}</button>
             ))}
           </div>
+
+          {tab === "chat" && <VisitorWebChat />}
 
           {/* Onglet formulaire */}
           {tab === "form" && (
