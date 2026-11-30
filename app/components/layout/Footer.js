@@ -1,4 +1,5 @@
 ﻿import Link from "next/link";
+import WhatsAppLink, { WHATSAPP_NUMBER } from "./WhatsAppLink";
 
 const legalLinks = [
   { href: "/conditions-generales-de-ventes", label: "Conditions générales de vente" },
@@ -61,6 +62,9 @@ export default function Footer() {
                 01 84 21 02 30
               </a>
             </p>
+            <WhatsAppLink className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-semibold text-[#9ee6bd] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ee6bd]">
+              WhatsApp · {WHATSAPP_NUMBER}
+            </WhatsAppLink>
             <p className="mt-4 text-sm text-gray-400">
               Pour toute demande, n'hésitez pas à nous contacter.
             </p>

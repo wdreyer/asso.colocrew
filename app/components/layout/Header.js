@@ -16,6 +16,7 @@ import {
 } from "react-icons/fa";
 import { auth, db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
+import WhatsAppLink, { WHATSAPP_NUMBER } from "./WhatsAppLink";
 import { formatAgesLabel, formatSessionsLabel, usePublicSejours } from "@/src/lib/usePublicSejours";
 import { formatHolidayZones, sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 
@@ -562,15 +563,18 @@ function ContactWidget() {
   return (
     <div className="fixed bottom-20 right-5 z-[65] md:bottom-6">
       {!open ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          style={{ background: "#B8336A", borderRadius: "50%", padding: 16, color: "#fff", boxShadow: "0 10px 28px rgba(184,51,106,0.38)", border: "none", cursor: "pointer", transition: "transform 0.18s, background 0.18s" }}
-          className="hover:-translate-y-1 hover:bg-[#982a57]"
-          aria-label="Nous contacter"
-        >
-          <FaComments size={20} />
-        </button>
+        <div className="flex items-center justify-end gap-2.5">
+          <WhatsAppLink className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#087548] px-3.5 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#065b38] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087548]" />
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            style={{ background: "#B8336A", borderRadius: "50%", padding: 16, color: "#fff", boxShadow: "0 10px 28px rgba(184,51,106,0.38)", border: "none", cursor: "pointer", transition: "transform 0.18s, background 0.18s" }}
+            className="hover:-translate-y-1 hover:bg-[#982a57]"
+            aria-label="Nous contacter"
+          >
+            <FaComments size={20} />
+          </button>
+        </div>
       ) : (
         <div style={{ width: 320, border: "1px solid #eadfce", background: "#fff", borderRadius: 14, overflow: "hidden", boxShadow: "0 20px 48px rgba(25,17,44,0.22)" }}>
 
@@ -666,6 +670,9 @@ function ContactWidget() {
               <a href="mailto:info@colocrew.com" style={{ display: "flex", alignItems: "center", gap: 12, border: "1px solid #eadfce", borderRadius: 8, padding: "10px 14px", fontSize: "0.875rem", fontWeight: 600, color: "#24173d", textDecoration: "none", transition: "border-color 0.15s" }} className="hover:border-[#B8336A]">
                 <FaEnvelope style={{ color: "#B8336A", flexShrink: 0 }} /> info@colocrew.com
               </a>
+              <WhatsAppLink className="flex min-h-11 items-center gap-3 rounded-lg border border-[#c5e8d7] bg-[#f1fbf5] px-3.5 py-2 text-sm font-semibold text-[#07613c] transition-colors hover:bg-[#e2f6ea] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087548]">
+                WhatsApp · {WHATSAPP_NUMBER}
+              </WhatsAppLink>
               <p style={{ margin: 0, fontSize: "0.75rem", color: "#645c79" }}>On vous répond rapidement, en général sous 24h.</p>
             </div>
           )}
