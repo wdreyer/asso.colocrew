@@ -1,3 +1,5 @@
+import { quoteVersion } from "./reservationQuote";
+
 /**
  * Suivi commercial des demandes de réservation (statuts "pending" et "waitlist").
  *
@@ -17,12 +19,13 @@
 export const REQUEST_STAGES = {
   new:      { label: "Nouvelle demande",          badge: "warning", hint: "Personne n’a encore contacté la famille." },
   to_price: { label: "Tarif à définir",           badge: "warning", hint: "Famille contactée, tarif pas encore validé." },
-  awaiting: { label: "En attente de la famille",  badge: "info",    hint: "Tarif validé, en attente du paiement ou de la réponse." },
+  to_send: { label: "Tarif à envoyer", badge: "warning", hint: "Préparez le devis ou consultez l’historique des envois précédents." },
+  awaiting: { label: "En attente de la famille",  badge: "info",    hint: "Devis envoyé, en attente du paiement ou de la réponse." },
   paid:     { label: "Paiement reçu · à valider", badge: "success", hint: "La famille a payé : l’inscription peut être validée." },
   waitlist: { label: "Liste d’attente",           badge: "neutral", hint: "À recontacter si une place se libère." },
 };
 
-export const REQUEST_STAGE_ORDER = ["new", "to_price", "awaiting", "paid", "waitlist"];
+export const REQUEST_STAGE_ORDER = ["new", "to_price", "to_send", "awaiting", "paid", "waitlist"];
 
 /** Sans échange depuis ce nombre de jours (et sans relance prévue), un dossier est signalé. */
 export const STALE_AFTER_DAYS = 7;
@@ -62,7 +65,9 @@ export function addDaysKey(days, date = new Date()) {
 export function requestFollowUp(item, now = new Date()) {
   const crm = item?.raw?.crm || item?.crm || {};
   const lastContactMs = toMs(crm.lastContactAt);
-  const priced = Number(item?.finalPrice) > 0;
+  const version = quoteVersion(item?.raw);
+  const priced = Boolean(version) || Number(item?.finalPrice) > 0;
+  const cafToReview = toMs(crm.cafAnsweredAt) > toMs(crm.cafReviewedAt);
   const paid = Boolean(item?.depositPaid) || Number(item?.alreadyPaid || 0) > 0;
 
   let stage;
@@ -70,6 +75,7 @@ export function requestFollowUp(item, now = new Date()) {
   else if (paid) stage = "paid";
   else if (!priced && !lastContactMs) stage = "new";
   else if (!priced) stage = "to_price";
+  else if (!version || crm.sentQuoteVersion !== version) stage = "to_send";
   else stage = "awaiting";
 
   const followUp = /^\d{4}-\d{2}-\d{2}$/.test(crm.nextFollowUpAt || "") ? crm.nextFollowUpAt : "";
@@ -79,6 +85,7 @@ export function requestFollowUp(item, now = new Date()) {
 
   return {
     stage,
+    cafToReview,
     lastContactMs,
     lastContactType: crm.lastContactType || "",
     followUp,
@@ -101,6 +108,7 @@ export function requestFollowUp(item, now = new Date()) {
 export function requestPriority(followUp) {
   if (followUp.followUpDue) return `0-${followUp.followUp}`;
   if (followUp.stage === "paid") return "1";
+  if (followUp.cafToReview) return "1-caf";
   if (followUp.stage === "new") return "2";
   if (followUp.stale) return `3-${String(1000 - Math.min(followUp.daysSilent, 999)).padStart(4, "0")}`;
   if (followUp.followUp) return `4-${followUp.followUp}`;

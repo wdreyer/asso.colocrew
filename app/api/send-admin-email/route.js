@@ -1,4 +1,5 @@
 import { withDashboardAccess } from "@/src/lib/serverAdminAuth";
+import { cafEmailBlock } from "@/src/lib/serverReservationCaf";
 import { prepareReservationMail, sendReservationMail } from "@/src/lib/reservationMailHistory";
 import fs from "fs/promises";
 import path from "path";
@@ -6,7 +7,7 @@ import nodemailer from "nodemailer";
 
 async function handlePOST(request, _context, actor) {
   try {
-    const { reservationId, requestId, template, to, subject, body, bodyHtml, attachment, includeDecharge } = await request.json();
+    const { reservationId, requestId, template, to, subject, body, bodyHtml, attachment, includeDecharge, includeCaf, pricingVersion } = await request.json();
 
     if (!/^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/.test(to || "") || typeof subject !== "string" || !subject.trim() || (!body && !bodyHtml)) {
       return new Response(
@@ -50,7 +51,8 @@ async function handlePOST(request, _context, actor) {
 
     const urlLineRegex = /^https?:\/\/\S+$/;
 
-    const htmlBody = `
+    const formUrl = includeCaf === true ? new URL("/reservation/caf", process.env.NEXT_PUBLIC_APP_URL || "https://www.colocrew.com") : null;
+    const renderBody = (cafBlock) => `
 <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;max-width:620px;margin:auto;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
   <div style="background:#B8336A;padding:24px 32px;text-align:center;">
     <p style="color:rgba(255,255,255,0.7);font-size:11px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;margin:0 0 6px;">ColoCrew</p>
@@ -71,6 +73,7 @@ async function handlePOST(request, _context, actor) {
           : `<p style="margin:0 0 10px;font-size:14px;color:#1e1535;line-height:1.7;">${line}</p>`;
       })
       .join("")}
+    ${cafBlock}
   </div>
   <div style="border-top:1px solid #f0e8f5;padding:20px 32px;text-align:center;background:#fdf8fc;">
     <p style="margin:0;font-size:13px;color:#b0a0be;">À très bientôt,</p>
@@ -79,11 +82,14 @@ async function handlePOST(request, _context, actor) {
 </div>`;
 
     const mailAttachments = attachments.length ? attachments : undefined;
+    const historyHtml = renderBody(formUrl ? cafEmailBlock() : "");
 
     const operation = await prepareReservationMail({
-      reservationId, requestId, actor, to, subject, html: htmlBody, template: String(template || "").slice(0, 120),
+      reservationId, requestId, actor, to, subject, html: historyHtml, pricingVersion, includeCaf: Boolean(formUrl), template: String(template || "").slice(0, 120),
       attachments: attachments.map(({ filename }) => filename),
     });
+    if (operation.cafToken) formUrl.hash = operation.cafToken;
+    const htmlBody = operation.cafToken ? renderBody(cafEmailBlock(formUrl.href)) : historyHtml;
     const mail = {
       from: `"ColoCrew" <contact@colocrew.com>`,
       to, subject, html: htmlBody, replyTo: "contact@colocrew.com", attachments: mailAttachments,
@@ -91,6 +97,7 @@ async function handlePOST(request, _context, actor) {
     return await sendReservationMail(operation, () => transporter.sendMail(mail), () => transporter.sendMail({
       ...mail,
       to: "contact@colocrew.com",
+      html: historyHtml,
       subject: `[COPIE ADMIN] ${subject} → ${to}`,
     }));
   } catch (error) {

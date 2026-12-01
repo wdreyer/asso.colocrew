@@ -44,6 +44,12 @@
 .crm-card p { margin: 5px 0; font-size: .875rem; }
 .crm-card .dash-row-actions { margin-top: 12px; flex-wrap: wrap; }
 .crm-card a { text-decoration: underline; }
+.crm-quote-card { border-top: 3px solid var(--dash-accent); }
+.crm-quote-card .crm-quote-status { font-weight: 750; color: var(--dash-text); }
+.crm-caf-response { border-top: var(--dash-border); margin-top: 14px; padding-top: 12px; }
+.crm-caf-response button { margin-top: 6px; }
+.crm-caf-option p { margin: 8px 0 0; }
+.rp-price-calc-actions { flex-wrap: wrap; }
 .crm-log-form label { display: grid; gap: 5px; font-size: .875rem; font-weight: 600; }
 .crm-log-form textarea { resize: vertical; }
 .crm-log-form button { justify-self: start; }

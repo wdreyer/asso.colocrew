@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addDoc,
   collection,
@@ -8,6 +8,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   runTransaction,
   serverTimestamp,
   updateDoc,
@@ -21,6 +22,7 @@ import { useToast } from "@/src/contexts/ToastContext";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { siblingDiscountFactor } from "@/src/lib/pricing";
+import { CAF_EMAIL_TEXT, DISCOUNT_REASONS, cafFieldsNeeded, calculateReservationQuote, discountLabel, quoteEmailVersion, quoteVersion, readReservationQuote } from "@/src/lib/reservationQuote";
 import { isArchivedRecord, seasonOfRecord, useSeasons } from "@/src/lib/seasons";
 import { formatDateRange, useSessionCatalog } from "@/src/lib/sessions";
 import {
@@ -54,9 +56,9 @@ const STAGE_QUAI_RDV = "Rendez-vous sur le quai — l’animateur·ice vous cont
 const EMAIL_TEMPLATES = [
   {
     key: "suite_reservation",
-    label: "Suite réservation",
+    label: "Devis et suite de la réservation",
     subject: (_n, sejour) =>
-      `ColoCrew — Suite à donner pour votre réservation "${sejour}"`,
+      `ColoCrew — Votre réservation "${sejour}"`,
     body: () => "",
   },
   {
@@ -467,7 +469,7 @@ export function mapReservation(snap) {
     city: legal.city || "",
     postalCode: legal.postalCode || "",
     cafOrSecu: legal.cafOrSecu || "",
-    qf: legal.qf || "",
+    qf: legal.qf ?? "",
     promoCode: legal.promoCode || "",
     message: legal.message || "",
     justificatifUrl: legal.justificatifUrl || "",
@@ -808,7 +810,7 @@ function PanelInfoTab({ item }) {
           <InfoRow label="Adresse" value={`${item.address}${item.postalCode ? ", " + item.postalCode : ""}${item.city ? " " + item.city : ""}`} />
         )}
         <InfoRow label="N° CAF / Sécu" value={item.cafOrSecu} mono />
-        <InfoRow label="Quotient familial" value={item.qf ? `${item.qf} €` : null} />
+        <InfoRow label="Quotient familial" value={cafFieldsNeeded({ qf: item.qf }).qf ? null : `${item.qf} €`} />
         {item.promoCode && <InfoRow label="Code promo" value={item.promoCode} accent />}
         {item.justificatifUrl && (
           <div className="rp-info-row">
@@ -885,10 +887,9 @@ function suiteEmailButton(href, label) {
 function buildSuiteEmailHtml({
   nom, sejour, ref, introText,
   sejourPriceNum, transportAmountNum, cafEligible, cafAmountNum, resteACharge,
-  alreadyPaid = 0, amountDueNow, discountPercent = 0, childCount = 1,
+  alreadyPaid = 0, amountDueNow, discount,
   link, installmentsEnabled, installmentsCount, depositLink,
   priceDefined = true,
-  missingCafNumber = false,
   paymentFailed = false,
 }) {
   const parts = [];
@@ -907,8 +908,8 @@ function buildSuiteEmailHtml({
 
   if (priceDefined) {
     const rows = [
-      suiteEmailRow("Prix du séjour", fmtCur(sejourPriceNum)),
-      discountPercent > 0 ? suiteEmailRow(`Réduction groupe (${childCount} enfants)`, `−${discountPercent}%`) : "",
+      suiteEmailRow(discount ? "Prix du séjour avant remise" : "Prix du séjour", fmtCur(sejourPriceNum)),
+      discount ? suiteEmailRow(escapeHtml(discountLabel(discount)), "− " + fmtCur(discount.amount)) : "",
       suiteEmailRow("Transport", fmtCur(transportAmountNum)),
       cafEligible ? suiteEmailRow("Pris en charge CAF", `− ${fmtCur(cafAmountNum)}`) : "",
       suiteEmailRow("Reste à charge", fmtCur(resteACharge)),
@@ -922,14 +923,6 @@ function buildSuiteEmailHtml({
       </div>`);
   } else {
     parts.push(`<p style="font-size:14px;color:#1e1535;line-height:1.6;margin:0 0 10px;">Nous revenons vers vous au sujet de votre réservation pour le séjour "${escapeHtml(sejour)}" (réf. ${escapeHtml(ref)}).</p>`);
-  }
-
-  if (missingCafNumber) {
-    parts.push(`
-      <div style="border:1px solid #cfe8dc;border-radius:10px;padding:12px 14px;margin:0 0 14px;background:#f4fbf7;">
-        <p style="margin:0 0 5px;font-size:12px;font-weight:800;color:#166534;text-transform:uppercase;letter-spacing:0.04em;">Information CAF</p>
-        <p style="margin:0;font-size:13px;color:#1e1535;line-height:1.6;">Vous ne nous avez pas encore transmis votre num&eacute;ro d'allocataire CAF. Si vous nous l'envoyez, nous pourrons v&eacute;rifier si vous avez droit &agrave; une aide et, le cas &eacute;ch&eacute;ant, ajuster le reste &agrave; charge.</p>
-      </div>`);
   }
 
   if (link) {
@@ -968,8 +961,9 @@ async function saveReservationChange(item, fields, user, activity = []) {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error("Cette réservation a été supprimée.");
     const latest = mapReservation(snapshot);
-    if (latest.status !== item.status || latest.archived ||
-      ("finalPrice" in fields && (latest.finalPrice !== item.finalPrice || latest.alreadyPaid !== item.alreadyPaid))) {
+    const cafChanged = ["cafOrSecu", "qf"].some((key) => ("legal." + key) in fields && latest[key] !== item[key]);
+    if (cafChanged || latest.status !== item.status || latest.archived ||
+      ("finalPrice" in fields && (quoteVersion(latest.raw) !== quoteVersion(item.raw) || latest.alreadyPaid !== item.alreadyPaid))) {
       throw new Error("Ce dossier vient de changer. Actualisez les réservations avant de réessayer.");
     }
     transaction.update(ref, fields);
@@ -983,70 +977,68 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
   const { currentUser } = useAuth();
   const { showToast } = useToast();
   const [saving, setSaving] = useState(false);
+  const saved = readReservationQuote(item.raw);
   const childCount = reservationChildCount(item);
-  const isPriceDefined = item.finalPrice > 0;
+  const suggestedRate = Math.round((1 - siblingDiscountFactor(childCount)) * 100);
+  const perChild = item.basePricePerChildMax || item.basePricePerChildMin || null;
+  const [stay, setStay] = useState(String(saved?.baseStayPrice ?? (perChild == null ? item.requestedPrice ?? "" : Math.round(perChild * childCount * 100) / 100)));
+  const [transport, setTransport] = useState(String(item.transportFee ?? ""));
+  const [discountKind, setDiscountKind] = useState(saved?.discount?.kind || "none");
+  const [discountValue, setDiscountValue] = useState(String(saved?.discount?.value ?? ""));
+  const [discountReason, setDiscountReason] = useState(saved?.discount?.reason || "");
+  const [discountDetail, setDiscountDetail] = useState(saved?.discount?.detail || "");
+  const [cafEligible, setCafEligible] = useState(item.cafEligible);
+  const [cafAmount, setCafAmount] = useState(String(item.cafAmount ?? ""));
+  const quote = calculateReservationQuote({ stay, transport, discountKind, discountValue, discountReason, discountDetail, cafEligible, cafAmount });
+  const paid = item.alreadyPaid || 0;
+  const due = quote.error ? null : Math.max(Math.round((quote.familyTotal - paid) * 100) / 100, 0);
 
-  const [sejourPrice, setSejourPrice] = useState(() => {
-    if (item.finalPrice > 0) return String(Math.max(item.finalPrice - (item.transportFee || 0), 0));
-    if (item.estimatedMax != null) return String(item.estimatedMax);
-    return "";
-  });
-  const [transportAmount, setTransportAmount] = useState(item.transportFee != null ? String(item.transportFee) : "");
-  const [cafEligible, setCafEligible] = useState(!!item.cafEligible);
-  const [cafAmount, setCafAmount] = useState(item.cafAmount != null ? String(item.cafAmount) : "");
-
-  const sejourPriceNum = Number(String(sejourPrice).replace(",", ".")) || 0;
-  const transportAmountNum = Number(String(transportAmount).replace(",", ".")) || 0;
-  const totalPrice = sejourPriceNum + transportAmountNum;
-  const cafAmountNum = cafEligible ? (Number(String(cafAmount).replace(",", ".")) || 0) : 0;
-  const resteACharge = Math.max(Number((totalPrice - cafAmountNum).toFixed(2)), 0);
-  const alreadyPaid = Number(item.alreadyPaid || 0);
-  const amountDueNow = Math.max(Number((resteACharge - alreadyPaid).toFixed(2)), 0);
-
-  // Réduction groupe (-5% à partir de 2 enfants, -10% à partir de 3) — appliquée sur le
-  // prix de base par enfant tel que défini sur le séjour au moment de la réservation.
-  const discountFactor = siblingDiscountFactor(childCount);
-  const discountPercent = Math.round((1 - discountFactor) * 100);
-  const basePerChildMax = item.basePricePerChildMax ?? item.basePricePerChildMin ?? null;
-  const basePerChildMin = item.basePricePerChildMin ?? item.basePricePerChildMax ?? null;
-  const hasBasePrice = basePerChildMax != null;
-  const baseTotalBeforeDiscount = hasBasePrice ? Number((basePerChildMax * childCount).toFixed(2)) : null;
-  const suggestedSejourPrice = hasBasePrice ? Number((baseTotalBeforeDiscount * discountFactor).toFixed(2)) : null;
-
-  const save = async () => {
-    if (!sejourPrice || !Number.isFinite(totalPrice) || totalPrice <= 0) { showToast("Renseignez un prix valide pour le séjour", "warning"); return; }
+  const save = async (openEmail) => {
+    if (quote.error || saving) return;
     setSaving(true);
     try {
-      const remainingValue = amountDueNow;
-      const nextPaymentStatus = remainingValue === 0 ? "paid" : alreadyPaid > 0 ? "in_progress" : "not_paid";
+      const breakdown = { baseStayPrice: quote.baseStayPrice, discount: quote.discount };
+      const paymentStatus = due === 0 ? "paid" : paid > 0 ? "in_progress" : "not_paid";
+      const payment = {
+        totalPrice: quote.total,
+        validatedPrice: quote.total,
+        priceStatus: "validated",
+        quote: breakdown,
+        cafEligible,
+        cafAmount: cafEligible ? quote.cafAmount : null,
+        resteACharge: quote.familyTotal,
+        remainingValue: due,
+        paymentStatus,
+      };
+      const raw = {
+        ...item.raw,
+        finalPrice: quote.total,
+        payment: { ...item.raw?.payment, ...payment },
+        transport: { ...item.raw?.transport, fee: quote.transport },
+      };
+      const changed = quoteVersion(raw) !== quoteVersion(item.raw);
+      const summary = [
+        "Tarif validé à " + fmtCur(quote.total),
+        quote.discount ? discountLabel(quote.discount) + " (− " + fmtCur(quote.discount.amount) + ")" : "",
+        cafEligible ? "Aide CAF " + fmtCur(quote.cafAmount) : "",
+      ].filter(Boolean).join(" · ");
 
       await saveReservationChange(item, {
-        finalPrice: totalPrice,
-        "transport.fee": transportAmountNum,
-        "payment.totalPrice": totalPrice,
-        "payment.validatedPrice": totalPrice,
-        "payment.priceStatus": "validated",
-        "payment.cafEligible": cafEligible,
-        "payment.cafAmount": cafEligible ? cafAmountNum : null,
-        "payment.resteACharge": resteACharge,
-        "payment.remainingValue": remainingValue,
-        "payment.paymentStatus": nextPaymentStatus,
+        finalPrice: quote.total,
+        "transport.fee": quote.transport,
+        ...Object.fromEntries(Object.entries(payment).map(([field, value]) => ["payment." + field, value])),
         updatedAt: serverTimestamp(),
-      }, currentUser, trackActivity && totalPrice !== item.finalPrice ? [{ type: "price", summary: "Prix validé à " + fmtCur(totalPrice) }] : []);
+      }, currentUser, trackActivity && changed ? [{ type: "price", summary }] : []);
+
       onSave({
-        ...item,
-        finalPrice: totalPrice,
-        transportFee: transportAmountNum,
-        cafEligible,
-        cafAmount: cafEligible ? cafAmountNum : null,
-        resteACharge,
-        remainingValue,
-        paymentStatus: nextPaymentStatus,
+        ...item, raw, finalPrice: quote.total, totalPrice: quote.total, transportFee: quote.transport,
+        cafEligible, cafAmount: payment.cafAmount, resteACharge: quote.familyTotal,
+        remainingValue: due, paymentStatus,
       });
-      showToast("Prix du séjour enregistré", "success");
-    } catch (err) {
-      console.error(err);
-      showToast(err.message || "Erreur lors de l’enregistrement du prix", "error");
+      showToast("Tarif enregistré", "success");
+      if (openEmail) onGoToEmail();
+    } catch (error) {
+      showToast(error.message || "Impossible d’enregistrer le tarif", "error");
     } finally {
       setSaving(false);
     }
@@ -1055,112 +1047,90 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
   return (
     <div className="rp-tarif-tab">
       <div className="rp-price-calc">
-        <div className="rp-price-calc-summary" style={{ borderTop: "none", paddingTop: 0 }}>
-          <div className="rp-price-calc-summary-row"><span>Séjour</span><span>{item.sejourName}</span></div>
-          <div className="rp-price-calc-summary-row"><span>Dates</span><span>{fmtDate(item.sejourStartDate) || "—"} → {fmtDate(item.sejourEndDate) || "—"}</span></div>
-          <div className="rp-price-calc-summary-row"><span>Enfant{childCount > 1 ? "s" : ""}</span><span>{childCount}</span></div>
-          {(item.estimatedMin !== null || item.estimatedMax !== null) && (
-            <div className="rp-price-calc-summary-row">
-              <span>Estimation</span>
-              <span>{item.estimatedMin === item.estimatedMax ? fmtCur(item.estimatedMin) : `${fmtCur(item.estimatedMin)} – ${fmtCur(item.estimatedMax)}`}</span>
-            </div>
-          )}
+        <h2 className="rp-price-calc-title">Construire le devis</h2>
+        <p className="crm-hint">{item.sejourName} · {childCount} enfant{childCount > 1 ? "s" : ""}</p>
+        <div className="rp-price-calc-grid">
+          <label className="rp-email-label">
+            <span>Prix du séjour avant remise (€)</span>
+            <input className="dash-input" type="number" min="0" step="0.01" value={stay} onChange={(e) => setStay(e.target.value)} />
+          </label>
+          <label className="rp-email-label">
+            <span>Transport (€)</span>
+            <input className="dash-input" type="number" min="0" step="0.01" value={transport} onChange={(e) => setTransport(e.target.value)} />
+          </label>
         </div>
-      </div>
-
-      {hasBasePrice && (
-        <div className="rp-price-calc">
-          <div className="rp-price-calc-title">Réduction groupe</div>
-          <div className="rp-price-calc-summary" style={{ borderTop: "none", paddingTop: 0 }}>
-            <div className="rp-price-calc-summary-row">
-              <span>Prix de base / enfant</span>
-              <span>{basePerChildMin === basePerChildMax ? fmtCur(basePerChildMax) : `${fmtCur(basePerChildMin)} – ${fmtCur(basePerChildMax)}`}</span>
-            </div>
-            <div className="rp-price-calc-summary-row">
-              <span>{childCount} enfant{childCount > 1 ? "s" : ""} × prix de base</span>
-              <span>{fmtCur(baseTotalBeforeDiscount)}</span>
-            </div>
-            <div className="rp-price-calc-summary-row">
-              <span>Réduction groupe</span>
-              <span>
-                {discountPercent > 0
-                  ? <span className="dash-occ-badge dash-occ-badge-green">−{discountPercent}%</span>
-                  : "Aucune (1 enfant)"}
-              </span>
-            </div>
-            <div className="rp-price-calc-summary-row is-total">
-              <span>Prix séjour suggéré</span>
-              <span>{fmtCur(suggestedSejourPrice)}</span>
-            </div>
-          </div>
-          <button type="button" className="dash-btn" onClick={() => setSejourPrice(String(suggestedSejourPrice))}>
-            Utiliser ce montant →
-          </button>
-        </div>
-      )}
-
-      <div className="rp-price-calc">
-        <div className="rp-price-calc-title">{isPriceDefined ? "Prix validé" : "⚠️ Prix à définir"}</div>
 
         <div className="rp-price-calc-grid">
           <label className="rp-email-label">
-            <span>Prix du séjour (€) — fourchette haute préremplie</span>
-            <input className="dash-input" type="number" min="0" value={sejourPrice}
-              onChange={e => setSejourPrice(e.target.value)} placeholder="ex : 590" />
+            <span>Remise commerciale</span>
+            <select className="dash-input" value={discountKind} onChange={(e) => setDiscountKind(e.target.value)}>
+              <option value="none">Aucune remise</option><option value="percent">Pourcentage</option><option value="amount">Montant fixe</option>
+            </select>
           </label>
-          <label className="rp-email-label">
-            <span>Montant transport (€)</span>
-            <input className="dash-input" type="number" min="0" value={transportAmount}
-              onChange={e => setTransportAmount(e.target.value)} placeholder="ex : 60" />
-            <span style={{ fontSize: 11, fontWeight: 400, color: "var(--dash-muted)" }}>
-              {item.departureCity || "Sur place"} → {item.returnCity || (item.departureCity ? "—" : "Sur place")}
-            </span>
-          </label>
+          {discountKind !== "none" && (
+            <label className="rp-email-label">
+              <span>{discountKind === "percent" ? "Pourcentage de remise (%)" : "Montant de la remise (€)"}</span>
+              <input className="dash-input" type="number" min="0.01" max={discountKind === "percent" ? 100 : undefined} step="0.01" value={discountValue}
+                onChange={(e) => setDiscountValue(e.target.value)} />
+            </label>
+          )}
+          {discountKind !== "none" && (
+            <label className="rp-email-label">
+              <span>Motif de la remise</span>
+              <select className="dash-input" value={discountReason} onChange={(e) => setDiscountReason(e.target.value)}>
+                <option value="">Choisir un motif</option>
+                {Object.entries(DISCOUNT_REASONS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
+          )}
+          {discountKind !== "none" && discountReason === "other" && (
+            <label className="rp-email-label"><span>Préciser le motif (visible dans le devis)</span>
+              <input className="dash-input" value={discountDetail} maxLength={120} onChange={(e) => setDiscountDetail(e.target.value)} />
+            </label>
+          )}
         </div>
-
-        <label className="rp-price-calc-checkbox">
-          <input type="checkbox" checked={cafEligible} onChange={e => setCafEligible(e.target.checked)} />
-          Éligible à une prise en charge CAF
-        </label>
-
-        {cafEligible && (
-          <label className="rp-email-label">
-            <span>Montant pris en charge par la CAF (€)</span>
-            <input className="dash-input" type="number" min="0" value={cafAmount}
-              onChange={e => setCafAmount(e.target.value)} placeholder="ex : 150" />
-          </label>
+        {suggestedRate > 0 && discountKind === "none" && (
+          <button type="button" className="dash-btn" onClick={() => {
+            setDiscountKind("percent"); setDiscountValue(String(suggestedRate)); setDiscountReason("sibling");
+          }}>Appliquer la remise fratrie de {suggestedRate} %</button>
         )}
 
-        <div className="rp-price-calc-summary">
-          <div className="rp-price-calc-summary-row"><span>Prix total</span><span>{fmtCur(totalPrice)}</span></div>
-          {cafEligible && (
-            <div className="rp-price-calc-summary-row"><span>Pris en charge CAF</span><span>− {fmtCur(cafAmountNum)}</span></div>
-          )}
-          <div className="rp-price-calc-summary-row"><span>Reste à charge</span><span>{fmtCur(resteACharge)}</span></div>
-          {alreadyPaid > 0 && (
-            <div className="rp-price-calc-summary-row"><span>Déjà réglé</span><span>− {fmtCur(alreadyPaid)}</span></div>
-          )}
-          <div className="rp-price-calc-summary-row is-total"><span>À régler maintenant</span><span>{fmtCur(amountDueNow)}</span></div>
-        </div>
+        <label className="rp-price-calc-checkbox">
+          <input type="checkbox" checked={cafEligible} onChange={(e) => setCafEligible(e.target.checked)} />
+          Aide CAF confirmée
+        </label>
+        {cafEligible && <label className="rp-email-label">
+          <span>Montant de l’aide CAF (€)</span>
+          <input className="dash-input" type="number" min="0" step="0.01" value={cafAmount} onChange={(e) => setCafAmount(e.target.value)} />
+        </label>}
+
+        {quote.error ? <p className="crm-text-warning" role="status">{quote.error}</p> : (
+          <div className="rp-price-calc-summary" aria-live="polite">
+            {!!quote.discount && <div className="rp-price-calc-summary-row"><span>{discountLabel(quote.discount)}</span><span>− {fmtCur(quote.discount.amount)}</span></div>}
+            <div className="rp-price-calc-summary-row"><span>Total après remise</span><span>{fmtCur(quote.total)}</span></div>
+            {cafEligible && <div className="rp-price-calc-summary-row"><span>Aide CAF</span><span>− {fmtCur(quote.cafAmount)}</span></div>}
+            <div className="rp-price-calc-summary-row"><span>Reste à charge</span><span>{fmtCur(quote.familyTotal)}</span></div>
+            {paid > 0 && <div className="rp-price-calc-summary-row"><span>Déjà réglé</span><span>− {fmtCur(paid)}</span></div>}
+            <div className="rp-price-calc-summary-row is-total"><span>Reste à payer</span><span>{fmtCur(due)}</span></div>
+          </div>
+        )}
 
         <div className="rp-price-calc-actions">
-          <button type="button" className="dash-btn dash-btn-primary" onClick={save} disabled={saving}>
-            {saving ? "Enregistrement…" : "Enregistrer le prix"}
+          <button type="button" className="dash-btn" onClick={() => save(false)} disabled={saving || Boolean(quote.error)}>Enregistrer le tarif</button>
+          <button type="button" className="dash-btn dash-btn-primary" onClick={() => save(true)} disabled={saving || Boolean(quote.error)}>
+            {saving ? "Enregistrement…" : "Enregistrer et préparer l’email"}
           </button>
-          {isPriceDefined && (
-            <button type="button" className="dash-btn" onClick={onGoToEmail}>
-              Préparer l'email →
-            </button>
-          )}
         </div>
       </div>
     </div>
   );
 }
 
-function EmailComposer({ item, onGoToTarif, onSent }) {
+function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
   const { showToast } = useToast();
-  const [tplKey, setTplKey] = useState("suite_reservation");
+  const [tplKey, setTplKey] = useState(initialTemplate);
+  const [askCaf, setAskCaf] = useState(false);
+  const lastAttempt = useRef(null);
   const [sending, setSending] = useState(false);
   const [generatingLink, setGeneratingLink] = useState(false);
   const [stripeLink, setStripeLink] = useState("");
@@ -1174,24 +1144,18 @@ function EmailComposer({ item, onGoToTarif, onSent }) {
   const nom = item.nom !== "—" ? item.nom.split(" ")[0] : "Madame/Monsieur";
 
   // Le prix est défini une seule fois dans l'onglet Tarif ; l'email se base uniquement sur les valeurs enregistrées.
-  const isPriceDefined = item.finalPrice > 0;
-  const transportAmountNum = item.transportFee || 0;
-  const totalPrice = item.finalPrice ?? 0;
-  const sejourPriceNum = Math.max(totalPrice - transportAmountNum, 0);
-  const cafEligible = !!item.cafEligible;
-  const cafAmountNum = item.cafAmount || 0;
+  const saved = readReservationQuote(item.raw);
+  const isPriceDefined = Boolean(saved);
+  const transportAmountNum = saved?.transport || 0;
+  const sejourPriceNum = saved?.baseStayPrice || 0;
+  const discount = saved?.discount;
+  const cafEligible = Boolean(saved?.cafEligible);
+  const cafAmountNum = saved?.cafAmount || 0;
   const alreadyPaid = item.alreadyPaid || 0;
-  const resteACharge = isPriceDefined
-    ? (item.resteACharge != null ? item.resteACharge : Math.max(totalPrice - cafAmountNum, 0))
-    : 0;
-  // On recalcule toujours à partir de l'acompte réellement payé (alreadyPaid) : le champ
-  // remainingValue stocké peut être obsolète (le webhook Stripe ne le met pas à jour
-  // après un paiement d'acompte, voir app/api/stripe-webhook/route.js).
-  const amountDueNow = isPriceDefined ? Math.max(Number((resteACharge - alreadyPaid).toFixed(2)), 0) : 0;
+  const resteACharge = saved?.familyTotal || 0;
+  const amountDueNow = Math.max(Number((resteACharge - alreadyPaid).toFixed(2)), 0);
   const installmentsCountNum = Math.max(Math.round(Number(installmentsCount)) || 0, 2);
-  const childCount = reservationChildCount(item);
-  const discountPercent = Math.round((1 - siblingDiscountFactor(childCount)) * 100);
-  const missingCafNumber = !String(item.cafOrSecu || "").trim() || item.cafOrSecu === "—";
+  const needsCaf = cafFieldsNeeded({ qf: item.qf, cafOrSecu: item.cafOrSecu });
   const isFinancialEmail = tplKey === "suite_reservation" || tplKey === "payment_failed";
   const isPaymentFailedEmail = tplKey === "payment_failed";
 
@@ -1204,8 +1168,12 @@ function EmailComposer({ item, onGoToTarif, onSent }) {
   };
 
   const [to, setTo]         = useState(item.email !== "—" ? item.email : "");
+  const canAskCaf = !item.archived && ["pending", "waitlist"].includes(item.status) && (needsCaf.qf || needsCaf.number)
+    && item.email !== "—" && to.trim().toLowerCase() === item.email.trim().toLowerCase();
+  const includeCaf = canAskCaf && askCaf;
+  const pricingVersion = quoteEmailVersion(item.raw);
   const [subject, setSubject] = useState(() =>
-    EMAIL_TEMPLATES.find(t => t.key === "suite_reservation").subject(nom, item.sejourName));
+    EMAIL_TEMPLATES.find(t => t.key === initialTemplate).subject(nom, item.sejourName));
   const [body, setBody]       = useState("");
   const [introText, setIntroText] = useState(
     `Voici le récapitulatif financier de votre réservation pour le séjour "${item.sejourName}".`
@@ -1217,10 +1185,9 @@ function EmailComposer({ item, onGoToTarif, onSent }) {
   const previewHtml = buildSuiteEmailHtml({
     nom, sejour: item.sejourName, ref: item.numeroDeReservation, introText,
     sejourPriceNum, transportAmountNum, cafEligible, cafAmountNum, resteACharge,
-    alreadyPaid, amountDueNow, discountPercent, childCount,
+    alreadyPaid, amountDueNow, discount,
     link: stripeLink, installmentsEnabled, installmentsCount: installmentsCountNum, depositLink,
     priceDefined: isPriceDefined,
-    missingCafNumber,
     paymentFailed: isPaymentFailedEmail,
   });
 
@@ -1326,17 +1293,26 @@ function EmailComposer({ item, onGoToTarif, onSent }) {
   };
 
   const send = async () => {
-    if (!to || !subject || (isFinancialEmail ? false : !body)) { showToast("Remplissez tous les champs", "warning"); return; }
+    if (!to.trim() || !subject.trim() || (!isFinancialEmail && !body.trim())) { showToast("Remplissez tous les champs", "warning"); return; }
+    if (generatingLink || sending) return;
+    const payload = {
+      reservationId: item.id, template: EMAIL_TEMPLATES.find((template) => template.key === tplKey)?.label,
+      to: to.trim(), subject, includeCaf,
+      ...(isFinancialEmail ? { bodyHtml: previewHtml, pricingVersion } : { body }),
+    };
+    const fingerprint = JSON.stringify(payload);
+    if (lastAttempt.current?.fingerprint !== fingerprint) lastAttempt.current = { fingerprint, id: crypto.randomUUID() };
     setSending(true);
     try {
       const res = await dashboardFetch("/api/send-admin-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reservationId: item.id, requestId: crypto.randomUUID(), template: EMAIL_TEMPLATES.find((template) => template.key === tplKey)?.label, to, subject, ...(isFinancialEmail ? { bodyHtml: previewHtml } : { body }) }),
+        body: JSON.stringify({ ...payload, requestId: lastAttempt.current.id }),
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error);
       showToast(result.warning || "Email envoyé", result.warning ? "warning" : "success");
+      lastAttempt.current = null;
       onSent?.();
     } catch (error) {
       showToast(error.message || "Erreur lors de l’envoi", "error");
@@ -1358,7 +1334,7 @@ function EmailComposer({ item, onGoToTarif, onSent }) {
       {isFinancialEmail && (
         <div className="rp-price-calc">
           <div className="rp-price-calc-title">
-            {isPaymentFailedEmail ? "Relance paiement CB échoué" : "Récapitulatif (défini dans l'onglet Tarif)"}
+            {isPaymentFailedEmail ? "Relance paiement CB échoué" : "Devis enregistré"}
           </div>
 
           {!isPriceDefined ? (
@@ -1372,7 +1348,8 @@ function EmailComposer({ item, onGoToTarif, onSent }) {
             </div>
           ) : (
             <div className="rp-price-calc-summary" style={{ borderTop: "none", paddingTop: 0 }}>
-              <div className="rp-price-calc-summary-row"><span>Prix du séjour</span><span>{fmtCur(sejourPriceNum)}</span></div>
+              <div className="rp-price-calc-summary-row"><span>{discount ? "Séjour avant remise" : "Prix du séjour"}</span><span>{fmtCur(sejourPriceNum)}</span></div>
+              {discount && <div className="rp-price-calc-summary-row"><span>{discountLabel(discount)}</span><span>− {fmtCur(discount.amount)}</span></div>}
               <div className="rp-price-calc-summary-row"><span>Transport</span><span>{fmtCur(transportAmountNum)}</span></div>
               {cafEligible && (
                 <div className="rp-price-calc-summary-row"><span>Pris en charge CAF</span><span>− {fmtCur(cafAmountNum)}</span></div>
@@ -1438,6 +1415,14 @@ function EmailComposer({ item, onGoToTarif, onSent }) {
         <input className="dash-input" value={subject} onChange={e => setSubject(e.target.value)} />
       </label>
 
+      {canAskCaf && <div className="rp-price-calc crm-caf-option">
+        <label className="rp-price-calc-checkbox">
+          <input type="checkbox" checked={includeCaf} onChange={(event) => setAskCaf(event.target.checked)} />
+          Demander les informations CAF manquantes
+        </label>
+        {includeCaf && <p className="crm-hint">{CAF_EMAIL_TEXT} Un lien vers le formulaire sera ajouté à l’e-mail.</p>}
+      </div>}
+
       {isFinancialEmail ? (
         <>
           <label className="rp-email-label">
@@ -1458,11 +1443,11 @@ function EmailComposer({ item, onGoToTarif, onSent }) {
         </label>
       )}
 
-      <button type="button" className="dash-btn dash-btn-primary rp-send-btn" onClick={send} disabled={sending}>
+      <button type="button" className="dash-btn dash-btn-primary rp-send-btn" onClick={send} disabled={sending || generatingLink}>
         {sending ? "Envoi en cours…" : (
           <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" stroke="currentColor">
             <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
-          </svg>Envoyer l'email</>
+          </svg>{isFinancialEmail && isPriceDefined ? "Envoyer le devis" : "Envoyer l’e-mail"}</>
         )}
       </button>
     </div>
@@ -1948,9 +1933,10 @@ function EditTab({ item, onSave, trackActivity, checkCapacity }) {
     transportFee:    item.transportFee    !== null ? String(item.transportFee) : "",
     finalPrice:      item.finalPrice      !== null ? String(item.finalPrice) : "",
     cafOrSecu: item.cafOrSecu || "",
-    qf:        item.qf ? String(item.qf) : "",
+    qf:        String(item.qf ?? ""),
   });
 
+  const originalCaf = useRef({ qf: form.qf, cafOrSecu: form.cafOrSecu }).current;
   const [children, setChildren] = useState(() =>
     (item.children?.length
       ? item.children
@@ -1996,14 +1982,24 @@ function EditTab({ item, onSave, trackActivity, checkCapacity }) {
       const qf = Number(String(form.qf).replace(",", "."));
       const hasFinalPrice = Number.isFinite(finalPrice) && finalPrice > 0;
       const alreadyPaid = Number(item.alreadyPaid || 0);
-      const remainingValue = hasFinalPrice ? Math.max(Number((finalPrice - alreadyPaid).toFixed(2)), 0) : null;
-      const nextPaymentStatus = !hasFinalPrice
+      const nextTransport = Number.isFinite(transportFee) && form.transportFee !== "" ? transportFee : null;
+      const changedPrice = (hasFinalPrice ? finalPrice : null) !== (item.finalPrice || null) || (nextTransport || 0) !== (item.transportFee || 0);
+      const familyTotal = hasFinalPrice ? Math.max(Number((finalPrice - (item.cafAmount || 0)).toFixed(2)), 0) : null;
+      const remainingValue = hasFinalPrice ? (changedPrice ? Math.max(Number((familyTotal - alreadyPaid).toFixed(2)), 0) : item.remainingValue) : null;
+      const changedCaf = {
+        ...(form.cafOrSecu !== originalCaf.cafOrSecu ? { cafOrSecu: form.cafOrSecu } : {}),
+        ...(form.qf !== originalCaf.qf ? { qf: Number.isFinite(qf) && form.qf !== "" ? qf : null } : {}),
+      };
+      const nextPaymentStatus = !changedPrice || !hasFinalPrice
         ? (item.paymentStatus || "not_paid")
         : remainingValue === 0
           ? "paid"
           : alreadyPaid > 0
             ? "in_progress"
             : "not_paid";
+      if (Object.keys(changedCaf).some((field) => String(item[field] ?? "") !== originalCaf[field])) {
+        throw new Error("La famille a complété ses informations CAF. Rouvrez l’onglet avant de les modifier.");
+      }
       const syncData = reservationDataForSync(item, {
         status: form.status,
         legalFirstName: form.nom.split(" ")[0] || form.nom,
@@ -2028,24 +2024,28 @@ function EditTab({ item, onSave, trackActivity, checkCapacity }) {
       }));
       const activity = [];
       if (trackActivity && form.status !== item.status) activity.push({ type: "status", summary: RESERVATION_STATUS_META[form.status].label });
-      if (trackActivity && (hasFinalPrice ? finalPrice : null) !== item.finalPrice) {
+      if (trackActivity && changedPrice) {
         activity.push({ type: "price", summary: hasFinalPrice ? "Prix validé à " + fmtCur(finalPrice) : "Prix à valider" });
       }
       await saveReservationChange(item, {
         status: form.status,
-        finalPrice: hasFinalPrice ? finalPrice : null,
-        "payment.totalPrice": hasFinalPrice ? finalPrice : 0,
-        "payment.validatedPrice": hasFinalPrice ? finalPrice : 0,
-        "payment.priceStatus": hasFinalPrice ? "validated" : "estimated",
-        "payment.remainingValue": remainingValue,
-        "payment.paymentStatus": nextPaymentStatus,
-        "payment.basePrice": hasFinalPrice ? finalPrice : (item.raw?.payment?.basePrice || 0),
+        ...(changedPrice ? {
+          finalPrice: hasFinalPrice ? finalPrice : null,
+          "payment.totalPrice": hasFinalPrice ? finalPrice : 0,
+          "payment.validatedPrice": hasFinalPrice ? finalPrice : 0,
+          "payment.priceStatus": hasFinalPrice ? "validated" : "estimated",
+          "payment.remainingValue": remainingValue,
+          "payment.paymentStatus": nextPaymentStatus,
+          "payment.basePrice": hasFinalPrice ? finalPrice : (item.raw?.payment?.basePrice || 0),
+          "payment.quote": null,
+          "payment.resteACharge": familyTotal,
+          "transport.fee": nextTransport,
+        } : {}),
         "legal.firstName": form.nom.split(" ")[0] || form.nom,
         "legal.lastName":  form.nom.split(" ").slice(1).join(" ") || "",
         "legal.email": form.email,
         "legal.phone": form.phone,
-        "legal.cafOrSecu": form.cafOrSecu,
-        "legal.qf": Number.isFinite(qf) && form.qf !== "" ? qf : null,
+        ...Object.fromEntries(Object.entries(changedCaf).map(([field, value]) => ["legal." + field, value])),
         // A catalog session rewrites the whole séjour block; an older file left on its
         // original dates keeps them untouched.
         ...(selectedSession
@@ -2053,7 +2053,6 @@ function EditTab({ item, onSave, trackActivity, checkCapacity }) {
           : { "sejour.ageGroup": form.sejourAgeGroup }),
         "transport.departureCity": form.departureCity,
         "transport.returnCity":    form.returnCity,
-        "transport.fee": Number.isFinite(transportFee) && form.transportFee !== "" ? transportFee : null,
         "minor.children": childrenPayload,
         updatedAt: serverTimestamp(),
         ...(form.status === "validated" && item.status !== "validated" ? { validatedAt: serverTimestamp() } : {}),
@@ -2063,17 +2062,15 @@ function EditTab({ item, onSave, trackActivity, checkCapacity }) {
         try { await resyncReservationTransports(item.id, syncData); }
         catch (error) { console.error(error); syncFailed = true; }
       }
+      const updatedDoc = await getDoc(doc(db, COLLECTIONS.RESERVATIONS, item.id));
       onSave({
         ...item,
         ...form,
+        ...(updatedDoc.exists() ? mapReservation(updatedDoc) : {}),
         season: selectedSession?.season || item.season,
         sessionLabel: selectedSession ? sessionOptionLabel(selectedSession) : item.sessionLabel,
         week: selectedSession?.week || item.week,
         children: childrenPayload,
-        finalPrice: hasFinalPrice ? finalPrice : null,
-        totalPrice: hasFinalPrice ? finalPrice : 0,
-        remainingValue,
-        paymentStatus: nextPaymentStatus,
       });
       showToast(syncFailed ? "Dossier enregistré. La synchronisation des trajets a échoué." : "Modifications enregistrées", syncFailed ? "warning" : "success");
     } catch (err) {
@@ -2190,7 +2187,7 @@ function EditTab({ item, onSave, trackActivity, checkCapacity }) {
 /* ── Right panel ────────────────────────────────────────────────────────── */
 
 const PANEL_TABS = [
-  { key: "tarif",  label: "Tarif" },
+  { key: "tarif",  label: "Tarif & devis" },
   { key: "info",   label: "Infos" },
   { key: "convoyage", label: "Convoyage" },
   { key: "docs",   label: "Documents" },
@@ -2205,6 +2202,7 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
   const canEdit = isAdmin || sections.includes("reservations");
   const [item, setItem]         = useState(externalItem);
   const [panelTab, setPanelTab] = useState(initialTab);
+  const [emailTemplate, setEmailTemplate] = useState("suite_reservation");
   const [saving, setSaving]     = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [changingStatus, setChangingStatus] = useState(false);
@@ -2214,6 +2212,23 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
   const activeTab = tabs.some(({ key }) => key === panelTab) ? panelTab : "info";
 
   useEffect(() => setItem(externalItem), [externalItem]);
+  const reservationId = externalItem.id;
+  useEffect(() => {
+    if (!fullPage || !canEdit) return;
+    return onSnapshot(doc(db, COLLECTIONS.RESERVATIONS, reservationId), (snapshot) => {
+      if (!snapshot.exists()) return;
+      const latest = mapReservation(snapshot);
+      setItem((previous) => ({
+        ...previous, qf: latest.qf, cafOrSecu: latest.cafOrSecu,
+        raw: { ...previous.raw, legal: latest.raw.legal, crm: latest.raw.crm },
+      }));
+    }, () => {});
+  }, [reservationId, fullPage, canEdit]);
+
+  const openEmail = (template = "suite_reservation") => {
+    setEmailTemplate(template);
+    setPanelTab("email");
+  };
 
   useEffect(() => {
     if (fullPage) return;
@@ -2359,6 +2374,7 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
             return (
               <>
                 <Badge label={stage.label} variant={stage.badge} />
+                {followUp.cafToReview && <span className="res27-chip is-followup-due">Réponse CAF</span>}
                 {followUp.followUpDue && <span className="res27-chip is-followup-due">Relance {followUpLabel(followUp.followUp)}</span>}
                 {followUp.ownerName && <span className="res27-chip">Suivi par {followUp.ownerName}</span>}
               </>
@@ -2385,12 +2401,12 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
 
       {/* Body */}
       <div className="rp-body">
-        {activeTab === "history" && <ReservationHistory item={item} onCrmChange={handleCrmChange} onGoToEmail={() => setPanelTab("email")} onGoToTarif={() => setPanelTab("tarif")} />}
-        {activeTab === "tarif" && <PanelTarifTab item={item} onSave={handleSave} trackActivity={trackActivity} onGoToEmail={() => setPanelTab("email")} />}
+        {activeTab === "history" && <ReservationHistory item={item} onCrmChange={handleCrmChange} onGoToEmail={() => openEmail()} onComposeMessage={() => openEmail("custom")} onGoToTarif={() => setPanelTab("tarif")} />}
+        {activeTab === "tarif" && <PanelTarifTab item={item} onSave={handleSave} trackActivity={trackActivity} onGoToEmail={() => openEmail()} />}
         {activeTab === "info"  && <PanelInfoTab item={item} />}
         {activeTab === "convoyage" && <ConvoyageInfoTab item={item} />}
         {activeTab === "docs"  && <DocumentsTab item={item} onSave={handleSave} />}
-        {activeTab === "email" && <EmailComposer item={item} onGoToTarif={() => setPanelTab("tarif")} onSent={trackActivity ? () => setPanelTab("history") : undefined} />}
+        {activeTab === "email" && <EmailComposer key={quoteEmailVersion(item.raw)} item={item} initialTemplate={emailTemplate} onGoToTarif={() => setPanelTab("tarif")} onSent={trackActivity ? () => setPanelTab("history") : undefined} />}
         {activeTab === "edit"  && <EditTab item={item} onSave={handleSave} trackActivity={trackActivity} checkCapacity={checkCapacity} />}
         {activeTab === "notes" && <NotesTab item={item} onSave={handleSaveNotes} saving={saving} />}
       </div>
@@ -2844,7 +2860,17 @@ export default function Reservations() {
     finally { setLoading(false); }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let active = true;
+    getDocs(collection(db, COLLECTIONS.TRANSPORTS)).then((snapshot) => {
+      if (active) setConvoys(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() })));
+    }).catch(() => {});
+    const stop = onSnapshot(collection(db, COLLECTIONS.RESERVATIONS), (snapshot) => {
+      setItems(snapshot.docs.map(mapReservation));
+      setLoading(false);
+    }, () => { setLoading(false); showToast("Erreur de chargement", "error"); });
+    return () => { active = false; stop(); };
+  }, []);
 
   /* Saisons ouvertes : celles des réservations et des documents `seasons`, sans les archivées. */
   const seasonOptions = useMemo(() => {
@@ -3194,6 +3220,8 @@ export default function Reservations() {
           );
         }
         if (followUp.stage === "paid") return <span className="res-crm-next is-paid"><strong>Valider l’inscription</strong></span>;
+        if (followUp.cafToReview) return <span className="res-crm-next is-due"><strong>Réponse CAF à vérifier</strong></span>;
+        if (followUp.stage === "to_send") return <span className="res-crm-next is-due"><strong>Vérifier ou envoyer le devis</strong></span>;
         if (followUp.stage === "new") return <span className="res-crm-next is-due"><strong>Premier contact</strong></span>;
         if (followUp.stale) return <span className="res-crm-warning">Sans nouvelles · à relancer</span>;
         return <span className="res-crm-muted">—</span>;

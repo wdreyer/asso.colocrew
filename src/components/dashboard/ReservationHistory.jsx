@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch } from "firebase/firestore";
 import { useAuth } from "@/src/contexts/AuthContext";
 import Badge from "@/src/components/dashboard/ui/Badge";
+import { cafFieldsNeeded, discountLabel, quoteVersion, readReservationQuote } from "@/src/lib/reservationQuote";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { db } from "@/src/lib/firebase";
 import {
@@ -24,9 +25,10 @@ const ACTIVITY_LABELS = {
   status: "Statut",
   followUp: "Relance",
   assign: "Suivi du dossier",
+  caf: "Réponse CAF reçue",
 };
 
-const CONTACT_LABELS = { call: "appel", manualEmail: "email", email: "email" };
+const CONTACT_LABELS = { call: "appel", manualEmail: "email", email: "email", caf: "réponse CAF" };
 
 const formatter = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Paris",
@@ -184,7 +186,60 @@ function FollowUpCard({ item, followUp, onCrmChange }) {
   );
 }
 
-export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onCrmChange }) {
+function QuoteCard({ item, onGoToTarif, onGoToEmail, onCrmChange }) {
+  const { currentUser } = useAuth();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const price = readReservationQuote(item.raw);
+  const crm = item.raw?.crm || {};
+  const followUp = requestFollowUp(item);
+  const wasSent = price && crm.sentQuoteVersion === quoteVersion(item.raw);
+  const missing = cafFieldsNeeded({ qf: item.qf, cafOrSecu: item.cafOrSecu });
+  const money = (value) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(value);
+
+  async function reviewCaf() {
+    setSaving(true);
+    setError("");
+    try {
+      await writeCrm(item, currentUser, { cafReviewedAt: serverTimestamp() }, { type: "note", summary: "Informations CAF vérifiées par l’équipe." });
+      onCrmChange({ cafReviewedAt: new Date().toISOString() });
+    } catch {
+      setError("Impossible d’enregistrer la vérification CAF.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="crm-card crm-quote-card">
+      <h2>Tarif et devis</h2>
+      <p className="crm-quote-status">{price
+        ? `${money(price.familyTotal)} à charge · ${wasSent ? "Devis envoyé" : "Tarif enregistré"}`
+        : "Tarif à définir"}</p>
+      {price?.discount && <p>{discountLabel(price.discount)} · − {money(price.discount.amount)}</p>}
+      <div className="dash-row-actions">
+        <button type="button" className={price ? "dash-btn" : "dash-btn dash-btn-primary"} onClick={onGoToTarif}>
+          {price ? "Modifier le tarif" : "Définir le tarif"}
+        </button>
+        {price && <button type="button" className="dash-btn dash-btn-primary" onClick={onGoToEmail}>
+          {wasSent ? "Préparer un nouvel envoi" : "Préparer le devis"}
+        </button>}
+      </div>
+      {(crm.cafRequestedAt || crm.cafAnsweredAt) && <div className="crm-caf-response">
+        {crm.cafAnsweredAt ? <>
+          <Badge label={followUp.cafToReview ? "Réponse CAF à vérifier" : "Informations CAF vérifiées"} variant={followUp.cafToReview ? "warning" : "success"} />
+          <p>QF {missing.qf ? "manquant" : money(Number(item.qf))} · {missing.number ? "N° allocataire manquant" : "N° allocataire renseigné"}</p>
+          {followUp.cafToReview && (
+            <button type="button" className="dash-btn" disabled={saving} onClick={reviewCaf}>Marquer la vérification faite</button>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </> : <p>Aide CAF · informations demandées à la famille</p>}
+      </div>}
+    </section>
+  );
+}
+
+export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onComposeMessage, onCrmChange }) {
   const { currentUser } = useAuth();
   const [snapshot, setSnapshot] = useState(null);
   const [visible, setVisible] = useState(20);
@@ -250,14 +305,14 @@ export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onC
       </section>
 
       <div className="crm-sidebar">
+        <QuoteCard item={item} onGoToTarif={onGoToTarif} onGoToEmail={onGoToEmail} onCrmChange={applyCrm} />
         <section className="crm-card">
           <h2>Contact famille</h2>
           {item.email !== "—" && <p><a href={"mailto:" + item.email}>{item.email}</a></p>}
           {item.phone !== "—" && <p><a href={"tel:" + item.phone.replace(/[^+0-9]/g, "")}>{item.phone}</a></p>}
           {item.message && <p className="crm-family-message">« {item.message} »</p>}
           <div className="dash-row-actions">
-            <button className="dash-btn dash-btn-primary" type="button" onClick={onGoToEmail}>Écrire un email</button>
-            <button className="dash-btn" type="button" onClick={onGoToTarif}>{item.finalPrice > 0 ? "Voir le tarif" : "Définir le tarif"}</button>
+            <button className="dash-btn dash-btn-primary" type="button" onClick={onComposeMessage}>Écrire un e-mail</button>
           </div>
         </section>
 
