@@ -22,7 +22,8 @@ import { useToast } from "@/src/contexts/ToastContext";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { siblingDiscountFactor } from "@/src/lib/pricing";
-import { CAF_EMAIL_TEXT, DISCOUNT_REASONS, cafFieldsNeeded, calculateReservationQuote, discountLabel, quoteEmailVersion, quoteVersion, readReservationQuote } from "@/src/lib/reservationQuote";
+import { CAF_EMAIL_SLOT, escapeEmailHtml, renderReservationEmailContent } from "@/src/lib/reservationEmailContent";
+import { DISCOUNT_REASONS, cafFieldsNeeded, calculateReservationQuote, discountLabel, quoteEmailVersion, quoteVersion, readReservationQuote } from "@/src/lib/reservationQuote";
 import { isArchivedRecord, seasonOfRecord, useSeasons } from "@/src/lib/seasons";
 import { formatDateRange, useSessionCatalog } from "@/src/lib/sessions";
 import {
@@ -863,12 +864,6 @@ const COLOCREW_RIB = {
   bic: "QNTOFRP1XXX",
 };
 
-function escapeHtml(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
 function suiteEmailRow(label, value, opts = {}) {
   return `
     <tr>
@@ -893,10 +888,12 @@ function buildSuiteEmailHtml({
   paymentFailed = false,
 }) {
   const parts = [];
-  parts.push(`<p style="font-size:14px;color:#1e1535;line-height:1.6;margin:0 0 10px;">Bonjour ${escapeHtml(nom)},</p>`);
+  parts.push(`<p style="font-size:14px;color:#1e1535;line-height:1.6;margin:0 0 10px;">Bonjour ${escapeEmailHtml(nom)},</p>`);
   if (introText.trim()) {
-    parts.push(`<p style="font-size:14px;color:#1e1535;line-height:1.6;margin:0 0 10px;">${escapeHtml(introText).replace(/\n/g, "<br>")}</p>`);
+    parts.push(`<p style="font-size:14px;color:#1e1535;line-height:1.6;margin:0 0 10px;">${escapeEmailHtml(introText).replace(/\n/g, "<br>")}</p>`);
   }
+
+  parts.push(CAF_EMAIL_SLOT);
 
   if (paymentFailed) {
     parts.push(`
@@ -909,7 +906,7 @@ function buildSuiteEmailHtml({
   if (priceDefined) {
     const rows = [
       suiteEmailRow(discount ? "Prix du séjour avant remise" : "Prix du séjour", fmtCur(sejourPriceNum)),
-      discount ? suiteEmailRow(escapeHtml(discountLabel(discount)), "− " + fmtCur(discount.amount)) : "",
+      discount ? suiteEmailRow(escapeEmailHtml(discountLabel(discount)), "− " + fmtCur(discount.amount)) : "",
       suiteEmailRow("Transport", fmtCur(transportAmountNum)),
       cafEligible ? suiteEmailRow("Pris en charge CAF", `− ${fmtCur(cafAmountNum)}`) : "",
       suiteEmailRow("Reste à charge", fmtCur(resteACharge)),
@@ -918,11 +915,11 @@ function buildSuiteEmailHtml({
     ].join("");
     parts.push(`
       <div style="border:1px solid #f0e3ee;border-radius:10px;overflow:hidden;margin:6px 0 14px;">
-        <div style="background:#B8336A;color:#fff;font-size:10.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:9px 14px;">Devis — ${escapeHtml(sejour)} (réf. ${escapeHtml(ref)})</div>
+        <div style="background:#B8336A;color:#fff;font-size:10.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:9px 14px;">Devis — ${escapeEmailHtml(sejour)} (réf. ${escapeEmailHtml(ref)})</div>
         <table style="width:100%;border-collapse:collapse;">${rows}</table>
       </div>`);
   } else {
-    parts.push(`<p style="font-size:14px;color:#1e1535;line-height:1.6;margin:0 0 10px;">Nous revenons vers vous au sujet de votre réservation pour le séjour "${escapeHtml(sejour)}" (réf. ${escapeHtml(ref)}).</p>`);
+    parts.push(`<p style="font-size:14px;color:#1e1535;line-height:1.6;margin:0 0 10px;">Nous revenons vers vous au sujet de votre réservation pour le séjour "${escapeEmailHtml(sejour)}" (réf. ${escapeEmailHtml(ref)}).</p>`);
   }
 
   if (link) {
@@ -941,7 +938,7 @@ function buildSuiteEmailHtml({
           <tr><td style="padding:2px 0;color:#998aa8;width:80px;">Titulaire</td><td style="font-weight:600;">${COLOCREW_RIB.titulaire}</td></tr>
           <tr><td style="padding:2px 0;color:#998aa8;">IBAN</td><td style="font-weight:600;">${COLOCREW_RIB.iban}</td></tr>
           <tr><td style="padding:2px 0;color:#998aa8;">BIC</td><td style="font-weight:600;">${COLOCREW_RIB.bic}</td></tr>
-          <tr><td style="padding:2px 0;color:#998aa8;">Référence</td><td style="font-weight:600;">${escapeHtml(ref)}</td></tr>
+          <tr><td style="padding:2px 0;color:#998aa8;">Référence</td><td style="font-weight:600;">${escapeEmailHtml(ref)}</td></tr>
         </table>
       </div>`);
   }
@@ -1182,7 +1179,7 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
   // L'email "Suite réservation" est rendu en HTML (devis + RIB + boutons) : le texte
   // libre (introText) et les valeurs chiffrées sont combinés à la volée, pas de snapshot
   // à rafraîchir manuellement — l'aperçu reflète toujours l'état courant.
-  const previewHtml = buildSuiteEmailHtml({
+  const quoteHtml = buildSuiteEmailHtml({
     nom, sejour: item.sejourName, ref: item.numeroDeReservation, introText,
     sejourPriceNum, transportAmountNum, cafEligible, cafAmountNum, resteACharge,
     alreadyPaid, amountDueNow, discount,
@@ -1298,7 +1295,7 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
     const payload = {
       reservationId: item.id, template: EMAIL_TEMPLATES.find((template) => template.key === tplKey)?.label,
       to: to.trim(), subject, includeCaf,
-      ...(isFinancialEmail ? { bodyHtml: previewHtml, pricingVersion } : { body }),
+      ...(isFinancialEmail ? { bodyHtml: quoteHtml, pricingVersion } : { body }),
     };
     const fingerprint = JSON.stringify(payload);
     if (lastAttempt.current?.fingerprint !== fingerprint) lastAttempt.current = { fingerprint, id: crypto.randomUUID() };
@@ -1420,7 +1417,7 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
           <input type="checkbox" checked={includeCaf} onChange={(event) => setAskCaf(event.target.checked)} />
           Demander les informations CAF manquantes
         </label>
-        {includeCaf && <p className="crm-hint">{CAF_EMAIL_TEXT} Un lien vers le formulaire sera ajouté à l’e-mail.</p>}
+        {includeCaf && <p className="crm-hint">La famille recevra un lien privé vers « Mes informations CAF ».</p>}
       </div>}
 
       {isFinancialEmail ? (
@@ -1430,10 +1427,6 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
             <textarea className="dash-input" rows={3} style={{ resize: "vertical", lineHeight: 1.6, fontFamily: "inherit" }}
               value={introText} onChange={e => setIntroText(e.target.value)} />
           </label>
-          <div className="rp-email-label">
-            <span>Aperçu de l'email</span>
-            <div className="rp-email-preview" dangerouslySetInnerHTML={{ __html: previewHtml }} />
-          </div>
         </>
       ) : (
         <label className="rp-email-label">
@@ -1441,6 +1434,15 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
           <textarea className="dash-input" rows={10} style={{ resize: "vertical", lineHeight: 1.6, fontFamily: "inherit" }}
             value={body} onChange={e => setBody(e.target.value)} />
         </label>
+      )}
+
+      {(isFinancialEmail || includeCaf) && (
+        <div className="rp-email-label">
+          <span>Aperçu de l’e-mail</span>
+          <div className="rp-email-preview" dangerouslySetInnerHTML={{
+            __html: renderReservationEmailContent({ body, bodyHtml: isFinancialEmail ? quoteHtml : undefined, includeCaf }),
+          }} />
+        </div>
       )}
 
       <button type="button" className="dash-btn dash-btn-primary rp-send-btn" onClick={send} disabled={sending || generatingLink}>

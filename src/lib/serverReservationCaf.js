@@ -2,21 +2,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/src/lib/serverFirebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
-import { CAF_EMAIL_TEXT, cafFieldsNeeded } from "@/src/lib/reservationQuote";
+import { cafFieldsNeeded } from "@/src/lib/reservationQuote";
 import { normalizeReservationStatus } from "@/src/lib/reservations";
 
 const CAF_LIFETIME = 30 * 24 * 60 * 60 * 1000;
 const hash = (token) => createHash("sha256").update(token).digest("hex");
 const normalizedEmail = (email) => String(email || "").trim().toLowerCase();
-
-export function cafEmailBlock(url) {
-  const button = "Compléter mes informations CAF";
-  return '<div style="border:1px solid #cfe8dc;border-radius:10px;padding:14px;margin:12px 0;background:#f4fbf7;">'
-    + '<h2 style="margin:0 0 6px;font-size:15px;color:#166534;">Aide CAF</h2>'
-    + '<p style="font-size:14px;line-height:1.55;margin:0 0 10px;">' + CAF_EMAIL_TEXT + '</p>'
-    + (url ? '<a style="color:#166534;font-weight:bold;" href="' + url + '">' + button + '</a>'
-      : '<strong style="color:#166534;">' + button + '</strong>') + '</div>';
-}
 
 export function prepareCafRequest(db, transaction, reservation, recipient) {
   const data = reservation.data();

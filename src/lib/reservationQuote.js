@@ -97,5 +97,3 @@ export function cafFieldsNeeded(legal = {}) {
   const number = String(legal.cafOrSecu ?? "").trim();
   return { qf: !qf || qf === "—", number: !number || number === "—" };
 }
-
-export const CAF_EMAIL_TEXT = "Si votre quotient familial est inférieur à 950 €, vous pourriez bénéficier d’une aide pour ce séjour, selon les conditions de votre CAF. Transmettez-nous les informations manquantes, dont votre numéro d’allocataire CAF si nécessaire, pour que nous puissions vérifier vos droits.";
