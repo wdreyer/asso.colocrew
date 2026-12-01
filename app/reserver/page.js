@@ -585,7 +585,6 @@ function ProcessingModal({ image, sejourName }) {
    PAGE FORMULAIRE (paramètres présents dans l'URL)
 ───────────────────────────────────────────────── */
 function ReservationPageContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [estimatedPriceString, setEstimatedPriceString] = useState("");
 
@@ -602,7 +601,6 @@ function ReservationPageContent() {
   }
 
   return <ReservationForm
-    router={router}
     urlSejour={urlSejour}
     urlStartDate={urlStartDate}
     urlEndDate={urlEndDate}
@@ -618,7 +616,6 @@ function ReservationPageContent() {
    FORMULAIRE COMPLET (extrait pour clarté)
 ───────────────────────────────────────────────── */
 function ReservationForm({
-  router,
   urlSejour, urlStartDate, urlEndDate, urlAgeGroup,
   urlDepartureCity, urlReturnCity,
   estimatedPriceString, setEstimatedPriceString,
@@ -760,7 +757,7 @@ function ReservationForm({
       const res = await fetch("/api/reservation", { method: "POST", body: fd });
       if (!res.ok) throw new Error("Erreur lors de l'enregistrement.");
       const { tokenUnique } = await res.json();
-      router.push(`/reservation/${tokenUnique}?justCreated=true`);
+      window.location.assign(`/reservation/${tokenUnique}?justCreated=true`);
       // Ne pas appeler setIsSubmitting(false) ici — la modale reste affichée jusqu'à navigation complète
       return;
     } catch (err) {

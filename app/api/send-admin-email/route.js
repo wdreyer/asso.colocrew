@@ -1,4 +1,5 @@
 import { withDashboardAccess } from "@/src/lib/serverAdminAuth";
+import { CAF_SECTION_ID } from "@/src/lib/reservationQuote";
 import { escapeEmailHtml, renderReservationEmailContent } from "@/src/lib/reservationEmailContent";
 import { prepareReservationMail, sendReservationMail } from "@/src/lib/reservationMailHistory";
 import fs from "fs/promises";
@@ -49,8 +50,8 @@ async function handlePOST(request, _context, actor) {
       },
     });
 
-    const formUrl = includeCaf === true ? new URL("/reservation/caf", process.env.NEXT_PUBLIC_APP_URL || "https://www.colocrew.com") : null;
-    const message = { body, bodyHtml, includeCaf: Boolean(formUrl) };
+    const portalUrl = includeCaf === true ? new URL("/reservation/", process.env.NEXT_PUBLIC_APP_URL || "https://www.colocrew.com") : null;
+    const message = { body, bodyHtml, includeCaf: Boolean(portalUrl) };
     const renderBody = (cafUrl) => `
 <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;max-width:620px;margin:auto;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
   <div style="background:#B8336A;padding:24px 32px;text-align:center;">
@@ -70,11 +71,13 @@ async function handlePOST(request, _context, actor) {
     const historyHtml = renderBody();
 
     const operation = await prepareReservationMail({
-      reservationId, requestId, actor, to, subject, html: historyHtml, pricingVersion, includeCaf: Boolean(formUrl), template: String(template || "").slice(0, 120),
+      reservationId, requestId, actor, to, subject, html: historyHtml, pricingVersion, includeCaf: Boolean(portalUrl), template: String(template || "").slice(0, 120),
       attachments: attachments.map(({ filename }) => filename),
     });
-    if (operation.cafToken) formUrl.hash = operation.cafToken;
-    const htmlBody = operation.cafToken ? renderBody(formUrl.href) : historyHtml;
+    const cafUrl = operation.cafReservationToken
+      ? new URL(encodeURIComponent(operation.cafReservationToken) + "#" + CAF_SECTION_ID, portalUrl).href
+      : null;
+    const htmlBody = cafUrl ? renderBody(cafUrl) : historyHtml;
     const mail = {
       from: `"ColoCrew" <contact@colocrew.com>`,
       to, subject, html: htmlBody, replyTo: "contact@colocrew.com", attachments: mailAttachments,

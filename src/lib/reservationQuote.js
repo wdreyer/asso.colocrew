@@ -92,8 +92,10 @@ export function discountLabel(discount) {
   return [reason, discount.detail].filter(Boolean).join(" · ");
 }
 
+export const CAF_SECTION_ID = "informations-caf";
+
 export function cafFieldsNeeded(legal = {}) {
-  const qf = String(legal.qf ?? "").trim();
-  const number = String(legal.cafOrSecu ?? "").trim();
+  const qf = String(legal?.qf ?? "").trim();
+  const number = String(legal?.cafOrSecu ?? "").trim();
   return { qf: !qf || qf === "—", number: !number || number === "—" };
 }

@@ -1417,7 +1417,7 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
           <input type="checkbox" checked={includeCaf} onChange={(event) => setAskCaf(event.target.checked)} />
           Demander les informations CAF manquantes
         </label>
-        {includeCaf && <p className="crm-hint">La famille recevra un lien privé vers « Mes informations CAF ».</p>}
+        {includeCaf && <p className="crm-hint">La famille recevra un lien vers la rubrique « Mes informations CAF » de sa réservation.</p>}
       </div>}
 
       {isFinancialEmail ? (

@@ -3,7 +3,7 @@ import { adminDb } from "@/src/lib/serverFirebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { normalizeReservationStatus } from "@/src/lib/reservations";
 import { quoteEmailVersion, quoteVersion } from "@/src/lib/reservationQuote";
-import { prepareCafRequest } from "@/src/lib/serverReservationCaf";
+import { prepareCafReservationLink } from "@/src/lib/serverReservationCaf";
 
 export async function prepareReservationMail({ reservationId, requestId, actor, to, subject, html, template, attachments, pricingVersion, includeCaf = false }) {
   if (!/^[\w-]{1,128}$/.test(reservationId || "") || !/^[\w-]{1,64}$/.test(requestId || "")) {
@@ -28,7 +28,7 @@ export async function prepareReservationMail({ reservationId, requestId, actor, 
       throw Object.assign(new Error("Le tarif ou le paiement a changé. Actualisez le devis avant de l’envoyer."), { status: 409 });
     }
     const sentVersion = pricingVersion !== undefined ? quoteVersion(data) : "";
-    const cafToken = includeCaf ? prepareCafRequest(db, transaction, booking, to) : null;
+    const cafReservationToken = includeCaf ? prepareCafReservationLink(transaction, booking, to) : null;
     const track = ["pending", "waitlist"].includes(normalizeReservationStatus(booking.get("status"))) && !booking.get("archived");
     transaction.set(entry, {
       type: "email",
@@ -39,7 +39,7 @@ export async function prepareReservationMail({ reservationId, requestId, actor, 
       ...(track ? { actorName: actor.name, subject, recipient: to, template, html, attachments } : {}),
     });
     // Seuls les emails écrits par l'équipe comptent comme un contact avec la famille (suivi CRM).
-    return { entry, reservation, sentVersion, cafToken, countsAsContact: track && actor.uid !== "automation" };
+    return { entry, reservation, sentVersion, cafReservationToken, countsAsContact: track && actor.uid !== "automation" };
   });
 }
 
@@ -59,7 +59,7 @@ export async function sendReservationMail(operation, send, sendCopy) {
   let warning;
   try {
     if (operation?.entry) {
-      const { entry, reservation, countsAsContact, sentVersion, cafToken } = operation;
+      const { entry, reservation, countsAsContact, sentVersion, cafReservationToken } = operation;
       await entry.firestore.runTransaction(async (transaction) => {
         const latest = countsAsContact ? await transaction.get(reservation) : null;
         transaction.update(entry, { delivery: "sent", createdAt: FieldValue.serverTimestamp() });
@@ -67,7 +67,7 @@ export async function sendReservationMail(operation, send, sendCopy) {
           const fields = {
             "crm.lastContactAt": FieldValue.serverTimestamp(),
             "crm.lastContactType": "email",
-            ...(cafToken ? { "crm.cafRequestedAt": FieldValue.serverTimestamp() } : {}),
+            ...(cafReservationToken ? { "crm.cafRequestedAt": FieldValue.serverTimestamp() } : {}),
           };
           if (sentVersion && sentVersion === quoteVersion(latest.data())) {
             fields["crm.sentQuoteVersion"] = sentVersion;

@@ -1,5 +1,20 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async headers() {
+    // Les liens famille donnent accès au dossier et ne doivent pas être transmis aux scripts tiers.
+    const scripts = process.env.NODE_ENV === 'development'
+      ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+      : "script-src 'self' 'unsafe-inline'";
+    return [{
+      source: "/reservation/:token([A-Za-z0-9_-]{20,128})",
+      headers: [
+        { key: "Cache-Control", value: "private, no-store" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+        { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        { key: "Content-Security-Policy", value: scripts + "; frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
+      ],
+    }];
+  },
   images: {
     remotePatterns: [
       {

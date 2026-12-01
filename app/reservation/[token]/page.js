@@ -4,6 +4,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import DocumentsObligatoires from "@/app/components/DocumentsObligatoires";
 import Spinner from "@/app/components/layout/Spinner";
+import FamilyCafSection from "./FamilyCafSection";
 
 import {
   FaCalendarAlt,
@@ -104,6 +105,7 @@ export default function ReservationPage({ params }) {
     options,
     minor,
     legal,
+    cafFields,
     documents,
     sejour,
     transport,
@@ -214,6 +216,10 @@ export default function ReservationPage({ params }) {
           <p><strong>Numéro de réservation :</strong> {numeroDeReservation || "N/A"}</p>
           <p><strong>Date de création :</strong> {createdAtFr}</p>
         </div>
+
+        <FamilyCafSection key={token} token={token} fields={cafFields} legal={legal} onSaved={() => {
+          loadReservation(token).then((updated) => { if (updated) setReservation(updated); }).catch(() => {});
+        }} />
 
         {/* ── BLOC ACOMPTE ─────────────────────────────────────────────── */}
         {isWaitlisted && !isDepositPaid ? (
@@ -379,10 +385,6 @@ export default function ReservationPage({ params }) {
                 <p><strong>Téléphone :</strong> {legal.phone}</p>
                 <p><strong>Email :</strong> {legal.email}</p>
                 <p><strong>Relation :</strong> {legal.relation || ""}</p>
-                {legal.cafOrSecu && (
-                  <p><strong>Numéro Allocataire CAF :</strong> {legal.cafOrSecu}</p>
-                )}
-                <p><strong>Quotient familial (QF) :</strong> {legal.qf}</p>
                 {legal.promoCode && (
                   <p><strong>Code promo :</strong> {legal.promoCode}</p>
                 )}
