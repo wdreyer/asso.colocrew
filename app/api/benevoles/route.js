@@ -33,13 +33,12 @@ async function notifyTeam(volunteer) {
     to: ADMIN_EMAIL,
     replyTo: volunteer.email,
     subject: `Nouveau bénévole : ${name}`,
-    text: `${name} veut aider ColoCrew.\n\n${rows.map(([label, value]) => `${label} : ${value}`).join("\n")}\n\nÀ retrouver dans le dashboard : https://www.colocrew.com/dashboard/benevoles`,
+    text: `${name} veut aider ColoCrew.\n\n${rows.map(([label, value]) => `${label} : ${value}`).join("\n")}`,
     html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1f1640">
       <h2 style="color:#B8336A;margin:0 0 12px">${escapeHtml(name)} veut aider ColoCrew</h2>
       <table cellpadding="6" style="border-collapse:collapse;font-size:14px">${rows
         .map(([label, value]) => `<tr><td style="color:#6f648f;vertical-align:top">${label}</td><td><strong>${escapeHtml(value)}</strong></td></tr>`)
         .join("")}</table>
-      <p style="margin-top:18px"><a href="https://www.colocrew.com/dashboard/benevoles" style="color:#B8336A">Voir dans le dashboard</a></p>
     </div>`,
   });
 }

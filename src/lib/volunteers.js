@@ -1,5 +1,5 @@
 /**
- * Bénévoles : réponses au formulaire de /edito-2026, gérées dans /dashboard/benevoles.
+ * Bénévoles : réponses au formulaire public de /edito-2026.
  *
  * Plain JavaScript (no React, no Firebase) so the API route, the public form and the dashboard
  * share the same lists and checks.

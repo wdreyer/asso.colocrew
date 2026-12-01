@@ -135,11 +135,9 @@ service cloud.firestore {
     match /accounting_reports/{id} {
       allow read, write: if hasSection(['finance', 'production']);
     }
-    match /accommodation_research/{id} { allow read, write: if hasSection(['accommodation']); }
     match /benevoles/{id} {
       allow create: if request.resource.data.status == 'new'
         && request.resource.data.keys().hasOnly(['firstName', 'lastName', 'phone', 'email', 'interests', 'availability', 'message', 'status', 'notes', 'source', 'createdAt', 'updatedAt']);
-      allow read, update, delete: if hasSection(['volunteers']);
     }
     match /merch_orders/{id} { allow read, update: if hasSection(['merch']); }
 

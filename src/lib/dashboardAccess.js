@@ -5,16 +5,11 @@ export const DASHBOARD_NAV = [
     group: "Production, vente & marketing",
     icon: "production",
     items: [
+      { label: "Production de séjour", href: "/dashboard/production", icon: "production", section: "production" },
       { label: "Séjours en vente", href: "/dashboard/sejours", icon: "sun", section: "stays" },
       { label: "Réservations", href: "/dashboard/reservations", icon: "calendar", section: "reservations" },
       { label: "Campagnes e-mail", href: "/dashboard/campagnes", icon: "mail", section: "campaigns" },
       { label: "Emails familles", href: "/dashboard/communication", icon: "send", section: "communication" },
-      { label: "Abonnements", href: "/dashboard/abonnements", icon: "subscription", section: "subscriptions" },
-      { label: "Tee-shirts", href: "/dashboard/tee-shirts", icon: "shirt", section: "merch" },
-      { label: "Pages du site", href: "/dashboard/pages", icon: "file", section: "pages" },
-      { label: "Blog", href: "/dashboard/blog", icon: "file", section: "blog" },
-      { label: "Médias", href: "/dashboard/medias", icon: "image", section: "media" },
-      { label: "Témoignages", href: "/dashboard/temoignages", icon: "quote", section: "testimonials" },
     ],
   },
   {
@@ -36,13 +31,22 @@ export const DASHBOARD_NAV = [
     group: "Opérationnel & pédagogie",
     icon: "calendar",
     items: [
-      { label: "Séjours & budgets", href: "/dashboard/production", icon: "production", section: "production" },
       { label: "Déroulés de séjour", href: "/dashboard/deroules", icon: "calendar", section: "dayPlans" },
-      { label: "Hébergements", href: "/dashboard/hebergements", icon: "home", section: "accommodation" },
       { label: "Convoyages", href: "/dashboard/transport", icon: "transport", section: "transport" },
-      { label: "Bénévoles", href: "/dashboard/benevoles", icon: "heart", section: "volunteers" },
       { label: "Finances", href: "/dashboard/finances", icon: "finance", section: "finance" },
       { label: "Archives des saisons", href: "/dashboard/archives", icon: "archive", section: "archives" },
+    ],
+  },
+  {
+    id: "site",
+    group: "Gestion du site",
+    icon: "file",
+    items: [
+      { label: "Tee-shirts", href: "/dashboard/tee-shirts", icon: "shirt", section: "merch" },
+      { label: "Pages du site", href: "/dashboard/pages", icon: "file", section: "pages" },
+      { label: "Blog", href: "/dashboard/blog", icon: "file", section: "blog" },
+      { label: "Médias", href: "/dashboard/medias", icon: "image", section: "media" },
+      { label: "Témoignages", href: "/dashboard/temoignages", icon: "quote", section: "testimonials" },
     ],
   },
 ];
