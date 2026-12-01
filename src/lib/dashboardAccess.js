@@ -1,3 +1,5 @@
+import { CHILD_DOCUMENT_ACCESS, SESSION_BUDGET_ACCESS } from "./sessionOperations";
+
 export const DASHBOARD_NAV = [
   { label: "Vue d’ensemble", href: "/dashboard", icon: "grid", exact: true, section: "overview" },
   {
@@ -32,6 +34,8 @@ export const DASHBOARD_NAV = [
     icon: "calendar",
     items: [
       { label: "Déroulés de séjour", href: "/dashboard/deroules", icon: "calendar", section: "dayPlans" },
+      { label: "Budgets des séjours", href: "/dashboard/budgets-sejour", icon: "finance", section: SESSION_BUDGET_ACCESS },
+      { label: "Pièces des enfants", href: "/dashboard/pieces-enfants", icon: "file", section: CHILD_DOCUMENT_ACCESS },
       { label: "Convoyages", href: "/dashboard/transport", icon: "transport", section: "transport" },
       { label: "Finances", href: "/dashboard/finances", icon: "finance", section: "finance" },
       { label: "Archives des saisons", href: "/dashboard/archives", icon: "archive", section: "archives" },

@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
+import { seasonOfDate } from "./seasonDate";
+
+export { seasonOfDate } from "./seasonDate";
 
 /**
  * A season is a calendar year ("2026", "2027"): every session, reservation, convoy, contract and
@@ -11,11 +14,6 @@ import { COLLECTIONS } from "@/src/lib/firebaseCollections";
  * with `status: "archived"`; their records stay in Firestore, tagged `archived: true`, and are only
  * shown in /dashboard/archives and in each staff member's history.
  */
-
-export function seasonOfDate(value) {
-  const match = String(value || "").match(/^(\d{4})-\d{2}-\d{2}/);
-  return match ? match[1] : "";
-}
 
 /** Reservations booked before this new system have no `season`: infer it from the session date. */
 export function seasonOfRecord(record) {

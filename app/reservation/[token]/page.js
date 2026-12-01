@@ -2,9 +2,10 @@
 
 import { useSearchParams, useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
-import DocumentsObligatoires from "@/app/components/DocumentsObligatoires";
 import Spinner from "@/app/components/layout/Spinner";
 import FamilyCafSection from "./FamilyCafSection";
+import FamilyDocumentsSection from "./FamilyDocumentsSection";
+import { normalizeReservationStatus } from "@/src/lib/reservations";
 
 import {
   FaCalendarAlt,
@@ -106,7 +107,6 @@ export default function ReservationPage({ params }) {
     minor,
     legal,
     cafFields,
-    documents,
     sejour,
     transport,
   } = reservation || {};
@@ -220,6 +220,8 @@ export default function ReservationPage({ params }) {
         <FamilyCafSection key={token} token={token} fields={cafFields} legal={legal} onSaved={() => {
           loadReservation(token).then((updated) => { if (updated) setReservation(updated); }).catch(() => {});
         }} />
+
+        {["pending", "validated"].includes(normalizeReservationStatus(status)) && <FamilyDocumentsSection key={"documents-" + token} token={token} />}
 
         {/* ── BLOC ACOMPTE ─────────────────────────────────────────────── */}
         {isWaitlisted && !isDepositPaid ? (

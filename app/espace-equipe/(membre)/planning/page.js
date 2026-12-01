@@ -12,7 +12,7 @@ export default function PlanningPage() {
 
   return (
     <>
-      <PageHeader eyebrow={`Saison ${activeSeason}`} title="Mon planning">
+      <PageHeader eyebrow={`Saison ${activeSeason}`} title="Mes séjours">
         Tes sessions de la saison et leur déroulé jour par jour.
       </PageHeader>
       {currentContracts.length ? (
@@ -30,7 +30,7 @@ export default function PlanningPage() {
                   </div>
                   {ongoing ? <Badge tone="success">En cours</Badge> : past ? <Badge>Terminée</Badge> : <Badge tone="pink">À venir</Badge>}
                 </div>
-                <p className="mt-3 text-sm font-bold text-[#B8336A]">Voir le déroulé →</p>
+                <p className="mt-3 text-sm font-bold text-[#B8336A]">Ouvrir le séjour →</p>
               </CardLink>
             );
           })}

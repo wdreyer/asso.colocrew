@@ -14,6 +14,8 @@ export default function DashboardSessionDayPlansPage() {
   const { archivedSeasons } = useSeasons();
   const { isAdmin, sections } = useAuth();
   const staffHref = "/dashboard/rh/affectations";
+  const budgetHref = "/dashboard/budgets-sejour/" + encodeURIComponent(sessionId);
+  const documentsHref = "/dashboard/pieces-enfants/" + encodeURIComponent(sessionId);
   const salesHref = `/dashboard/sejours/${encodeURIComponent(sejourId)}`;
 
   return (
@@ -23,6 +25,8 @@ export default function DashboardSessionDayPlansPage() {
         {startDate && !archivedSeasons.has(seasonOfDate(startDate)) && canOpenDashboardPath(staffHref, isAdmin, sections) && (
           <Link className="dash-btn" href={`${staffHref}?session=${encodeURIComponent(sessionId)}`}>Affectations de cette session</Link>
         )}
+        {canOpenDashboardPath(budgetHref, isAdmin, sections) && <Link className="dash-btn" href={budgetHref}>Budget du séjour</Link>}
+        {canOpenDashboardPath(documentsHref, isAdmin, sections) && <Link className="dash-btn" href={documentsHref}>Pièces des enfants</Link>}
         {sejourId && canOpenDashboardPath(salesHref, isAdmin, sections) && (
           <Link className="dash-btn" href={salesHref}>Fiche du séjour en vente</Link>
         )}
