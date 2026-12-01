@@ -85,7 +85,6 @@ async function handlePOST(request, _context, actor) {
     return await sendReservationMail(operation, () => transporter.sendMail(mail), () => transporter.sendMail({
       ...mail,
       to: "contact@colocrew.com",
-      html: historyHtml,
       subject: `[COPIE ADMIN] ${subject} → ${to}`,
     }));
   } catch (error) {

@@ -6,7 +6,7 @@ import { cafFieldsNeeded } from "@/src/lib/reservationQuote";
 import { normalizeReservationStatus } from "@/src/lib/reservations";
 
 const hash = (token) => createHash("sha256").update(token).digest("hex");
-const normalizedEmail = (email) => String(email || "").trim().toLowerCase();
+export const normalizedEmail = (email) => String(email || "").trim().toLowerCase();
 
 export function isReservationAccessToken(token) {
   return typeof token === "string" && /^[A-Za-z0-9_-]{20,128}$/.test(token);
@@ -17,12 +17,11 @@ export function familyCafFields(booking) {
   return cafFieldsNeeded(booking.legal);
 }
 
-export function prepareCafReservationLink(transaction, reservation, recipient) {
+export function prepareCafReservationLink(transaction, reservation) {
   const data = reservation.data();
   const fields = familyCafFields(data);
-  if (!fields || (!fields.qf && !fields.number) || normalizeReservationStatus(data.status) === "validated"
-    || normalizedEmail(recipient) !== normalizedEmail(data.legal?.email || data.email)) {
-    throw Object.assign(new Error("La demande CAF doit être envoyée à l’adresse de la famille et porter sur des informations manquantes."), { status: 409 });
+  if (!fields || (!fields.qf && !fields.number) || normalizeReservationStatus(data.status) === "validated") {
+    throw Object.assign(new Error("Ce dossier ne permet plus de demander les informations CAF."), { status: 409 });
   }
   if (isReservationAccessToken(data.tokenUnique)) return data.tokenUnique;
 

@@ -1,6 +1,6 @@
 export const CAF_EMAIL_SLOT = "<!-- reservation-caf -->";
 
-const CAF_EMAIL_TEXT = "Si votre quotient familial est inférieur à 950 €, vous pourriez bénéficier d’une aide pour ce séjour, selon les conditions de votre CAF. Transmettez-nous les informations manquantes, dont votre numéro d’allocataire CAF si nécessaire, pour que nous puissions vérifier vos droits.";
+export const CAF_EMAIL_TEXT = "Si votre quotient familial est inférieur à 950 €, vous pourriez bénéficier d’une aide pour ce séjour, selon les conditions de votre CAF. Transmettez-nous les informations manquantes, dont votre numéro d’allocataire CAF si nécessaire, pour que nous puissions vérifier vos droits.";
 
 export function escapeEmailHtml(value) {
   return String(value || "")

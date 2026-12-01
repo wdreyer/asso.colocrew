@@ -13,6 +13,8 @@ import {
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
+import ReservationWhatsAppActions from "@/src/components/dashboard/ReservationWhatsAppActions";
+import { whatsappPhone } from "@/src/lib/reservationWhatsApp";
 import ReservationHistory, { activityRef, operatorActivity } from "@/src/components/dashboard/ReservationHistory";
 import { dashboardFetch } from "@/src/lib/dashboardFetch";
 import { useAuth } from "@/src/contexts/AuthContext";
@@ -22,7 +24,7 @@ import { useToast } from "@/src/contexts/ToastContext";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { siblingDiscountFactor } from "@/src/lib/pricing";
-import { CAF_EMAIL_SLOT, escapeEmailHtml, renderReservationEmailContent } from "@/src/lib/reservationEmailContent";
+import { CAF_EMAIL_TEXT, CAF_EMAIL_SLOT, escapeEmailHtml, renderReservationEmailContent } from "@/src/lib/reservationEmailContent";
 import { DISCOUNT_REASONS, cafFieldsNeeded, calculateReservationQuote, discountLabel, quoteEmailVersion, quoteVersion, readReservationQuote } from "@/src/lib/reservationQuote";
 import { isArchivedRecord, seasonOfRecord, useSeasons } from "@/src/lib/seasons";
 import { formatDateRange, useSessionCatalog } from "@/src/lib/sessions";
@@ -68,6 +70,34 @@ const EMAIL_TEMPLATES = [
     subject: (_n, sejour) =>
       `ColoCrew — Paiement par carte échoué pour votre réservation "${sejour}"`,
     body: () => "",
+  },
+  {
+    key: "follow_up",
+    label: "Relance",
+    statuses: ["pending", "waitlist"],
+    subject: (_name, stay) => `ColoCrew — Des nouvelles de votre réservation « ${stay} »`,
+    body: (name, stay, ref) => `Bonjour ${name},\n\nNous revenons vers vous au sujet de votre demande pour « ${stay} » (réf. ${ref}). Pouvez-vous nous dire si vous souhaitez poursuivre l’inscription ? Nous sommes disponibles si vous avez des questions.\n\nL’équipe ColoCrew`,
+  },
+  {
+    key: "confirmed",
+    label: "Confirmation",
+    statuses: ["validated"],
+    subject: (_name, stay) => `ColoCrew — Réservation confirmée pour « ${stay} »`,
+    body: (name, stay, ref) => `Bonjour ${name},\n\nVotre réservation pour « ${stay} » est confirmée (réf. ${ref}). À bientôt !\n\nL’équipe ColoCrew`,
+  },
+  {
+    key: "waitlist",
+    label: "Liste d’attente",
+    statuses: ["waitlist"],
+    subject: (_name, stay) => `ColoCrew — Liste d’attente pour « ${stay} »`,
+    body: (name, stay, ref) => `Bonjour ${name},\n\nVotre demande pour « ${stay} » est sur liste d’attente (réf. ${ref}). Nous vous recontacterons si une place se libère.\n\nL’équipe ColoCrew`,
+  },
+  {
+    key: "cancelled",
+    label: "Annulation",
+    statuses: ["cancelled"],
+    subject: (_name, stay) => `ColoCrew — Annulation de votre réservation « ${stay} »`,
+    body: (name, stay, ref) => `Bonjour ${name},\n\nNous vous confirmons l’annulation de votre réservation pour « ${stay} » (réf. ${ref}). Vous pouvez nous contacter si vous avez des questions.\n\nL’équipe ColoCrew`,
   },
   {
     key: "custom",
@@ -952,6 +982,33 @@ function buildSuiteEmailHtml({
   return parts.join("");
 }
 
+function buildSuiteWhatsAppText({
+  nom, sejour, ref, introText,
+  sejourPriceNum, transportAmountNum, cafEligible, cafAmountNum, resteACharge,
+  alreadyPaid, amountDueNow, discount, link, installmentsEnabled, installmentsCount, depositLink, priceDefined,
+}) {
+  const details = priceDefined ? [
+    `Devis pour « ${sejour} » · Réf. ${ref}`,
+    `${discount ? "Séjour avant remise" : "Prix du séjour"} : ${fmtCur(sejourPriceNum)}`,
+    discount && `${discountLabel(discount)} : − ${fmtCur(discount.amount)}`,
+    `Transport : ${fmtCur(transportAmountNum)}`,
+    cafEligible && `Prise en charge CAF : − ${fmtCur(cafAmountNum)}`,
+    `Reste à charge : ${fmtCur(resteACharge)}`,
+    alreadyPaid > 0 && `Déjà réglé : ${fmtCur(alreadyPaid)}`,
+    `À régler maintenant : ${fmtCur(amountDueNow)}`,
+  ].filter(Boolean).join("\n") : `Votre réservation pour « ${sejour} » (réf. ${ref}).`;
+
+  return [
+    `Bonjour ${nom},`,
+    introText.trim(),
+    details,
+    link && `Payer ${installmentsEnabled ? "en " + installmentsCount + " fois" : "en ligne"} (lien valable 48 h) :\n${link}`,
+    priceDefined && `Paiement par virement\nTitulaire : ${COLOCREW_RIB.titulaire}\nIBAN : ${COLOCREW_RIB.iban}\nBIC : ${COLOCREW_RIB.bic}\nRéférence : ${ref}`,
+    depositLink && `Verser un acompte de 100 € :\n${depositLink}`,
+    "L’équipe ColoCrew",
+  ].filter(Boolean).join("\n\n");
+}
+
 async function saveReservationChange(item, fields, user, activity = []) {
   const ref = doc(db, COLLECTIONS.RESERVATIONS, item.id);
   await runTransaction(db, async (transaction) => {
@@ -1123,9 +1180,12 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
   );
 }
 
-function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
+function MessageComposer({ item, onGoToTarif, onSent, initialTemplate, initialChannel }) {
   const { showToast } = useToast();
   const [tplKey, setTplKey] = useState(initialTemplate);
+  const [channel, setChannel] = useState(initialChannel);
+  const phone = whatsappPhone(item.phone);
+  const byWhatsApp = channel === "whatsapp";
   const [askCaf, setAskCaf] = useState(false);
   const lastAttempt = useRef(null);
   const [sending, setSending] = useState(false);
@@ -1166,12 +1226,12 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
 
   const [to, setTo]         = useState(item.email !== "—" ? item.email : "");
   const canAskCaf = !item.archived && ["pending", "waitlist"].includes(item.status) && (needsCaf.qf || needsCaf.number)
-    && item.email !== "—" && to.trim().toLowerCase() === item.email.trim().toLowerCase();
+    && (byWhatsApp ? Boolean(phone) : item.email !== "—" && to.trim().toLowerCase() === item.email.trim().toLowerCase());
   const includeCaf = canAskCaf && askCaf;
   const pricingVersion = quoteEmailVersion(item.raw);
   const [subject, setSubject] = useState(() =>
     EMAIL_TEMPLATES.find(t => t.key === initialTemplate).subject(nom, item.sejourName));
-  const [body, setBody]       = useState("");
+  const [body, setBody]       = useState(() => initFromTpl(initialTemplate).body);
   const [introText, setIntroText] = useState(
     `Voici le récapitulatif financier de votre réservation pour le séjour "${item.sejourName}".`
   );
@@ -1179,14 +1239,16 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
   // L'email "Suite réservation" est rendu en HTML (devis + RIB + boutons) : le texte
   // libre (introText) et les valeurs chiffrées sont combinés à la volée, pas de snapshot
   // à rafraîchir manuellement — l'aperçu reflète toujours l'état courant.
-  const quoteHtml = buildSuiteEmailHtml({
+  const quoteDetails = {
     nom, sejour: item.sejourName, ref: item.numeroDeReservation, introText,
     sejourPriceNum, transportAmountNum, cafEligible, cafAmountNum, resteACharge,
     alreadyPaid, amountDueNow, discount,
     link: stripeLink, installmentsEnabled, installmentsCount: installmentsCountNum, depositLink,
     priceDefined: isPriceDefined,
     paymentFailed: isPaymentFailedEmail,
-  });
+  };
+  const quoteHtml = buildSuiteEmailHtml(quoteDetails);
+  const whatsappText = isFinancialEmail ? buildSuiteWhatsAppText(quoteDetails) : body;
 
   const applyTpl = (key) => {
     setTplKey(key);
@@ -1320,8 +1382,12 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
 
   return (
     <div className="rp-email-composer">
-      <div className="rp-tpl-grid">
-        {EMAIL_TEMPLATES.map(t => (
+      <div className="rp-tpl-grid" role="group" aria-label="Canal d’envoi">
+        <button type="button" className={`rp-tpl-chip${!byWhatsApp ? " is-active" : ""}`} aria-pressed={!byWhatsApp} onClick={() => setChannel("email")}>E-mail</button>
+        <button type="button" className={`rp-tpl-chip${byWhatsApp ? " is-active" : ""}`} aria-pressed={byWhatsApp} onClick={() => setChannel("whatsapp")}>WhatsApp</button>
+      </div>
+      <div className="rp-tpl-grid" role="group" aria-label="Modèle de message">
+        {EMAIL_TEMPLATES.filter((template) => !template.statuses || template.statuses.includes(item.status)).map(t => (
           <button key={t.key} type="button"
             className={`rp-tpl-chip${tplKey === t.key ? " is-active" : ""}`}
             onClick={() => applyTpl(t.key)}>{t.label}</button>
@@ -1403,6 +1469,7 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
         </div>
       )}
 
+      {byWhatsApp ? <p className="crm-hint">Destinataire WhatsApp · {phone || "Téléphone manquant"}</p> : <>
       <label className="rp-email-label">
         <span>Destinataire</span>
         <input className="dash-input" type="email" value={to} onChange={e => setTo(e.target.value)} placeholder="email@exemple.com" />
@@ -1411,6 +1478,7 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
         <span>Objet</span>
         <input className="dash-input" value={subject} onChange={e => setSubject(e.target.value)} />
       </label>
+      </>}
 
       {canAskCaf && <div className="rp-price-calc crm-caf-option">
         <label className="rp-price-calc-checkbox">
@@ -1436,22 +1504,27 @@ function EmailComposer({ item, onGoToTarif, onSent, initialTemplate }) {
         </label>
       )}
 
-      {(isFinancialEmail || includeCaf) && (
+      {(isFinancialEmail || includeCaf || byWhatsApp) && (
         <div className="rp-email-label">
-          <span>Aperçu de l’e-mail</span>
-          <div className="rp-email-preview" dangerouslySetInnerHTML={{
+          <span>{byWhatsApp ? "Aperçu du message WhatsApp" : "Aperçu de l’e-mail"}</span>
+          {byWhatsApp ? <div className="rp-email-preview crm-whatsapp-preview">
+            {whatsappText}{includeCaf && "\n\nAide CAF\n" + CAF_EMAIL_TEXT + "\nLien privé vers la réservation"}
+          </div> : <div className="rp-email-preview" dangerouslySetInnerHTML={{
             __html: renderReservationEmailContent({ body, bodyHtml: isFinancialEmail ? quoteHtml : undefined, includeCaf }),
-          }} />
+          }} />}
         </div>
       )}
 
-      <button type="button" className="dash-btn dash-btn-primary rp-send-btn" onClick={send} disabled={sending || generatingLink}>
+      {byWhatsApp ? <ReservationWhatsAppActions reservationId={item.id} phone={phone} text={whatsappText}
+        template={EMAIL_TEMPLATES.find((template) => template.key === tplKey)?.label}
+        pricingVersion={isFinancialEmail ? pricingVersion : undefined} includeCaf={includeCaf} disabled={generatingLink || sending} onConfirmed={onSent} />
+      : <button type="button" className="dash-btn dash-btn-primary rp-send-btn" onClick={send} disabled={sending || generatingLink}>
         {sending ? "Envoi en cours…" : (
           <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" stroke="currentColor">
             <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
           </svg>{isFinancialEmail && isPriceDefined ? "Envoyer le devis" : "Envoyer l’e-mail"}</>
         )}
-      </button>
+      </button>}
     </div>
   );
 }
@@ -1580,23 +1653,16 @@ function DocumentsTab({ item, onSave }) {
     }, 800);
   };
 
-  const sendFamilyConvocation = async () => {
-    if (!item.email || item.email === "—") {
-      showToast("Aucune adresse email famille", "warning");
-      return;
-    }
-    setSending(true);
-    try {
-      const pdfBytes = await buildConvocationPdf(item, extra);
-      const childFirstName = item.children?.[0]?.firstName || item.childName || "votre enfant";
-      const trainLabel = [extra.trainType, extra.trainNumber].filter(Boolean).join(" ");
-      const reminderLines = reservationTransportReminderLines(extra).join("\n");
-      const trainLines = [
-        trainLabel ? `Train : ${trainLabel}` : null,
-        extra.departureTime ? `Départ prévu : ${extra.departureTime}` : null,
-        extra.returnTime ? `Retour / arrivée prévue : ${extra.returnTime}` : null,
-      ].filter(Boolean).join("\n");
-      const familyMailBody = `Bonjour ${item.nom},
+  const familyConvocationBody = () => {
+    const childFirstName = item.children?.[0]?.firstName || item.childName || "votre enfant";
+    const trainLabel = [extra.trainType, extra.trainNumber].filter(Boolean).join(" ");
+    const reminderLines = reservationTransportReminderLines(extra).join("\n");
+    const trainLines = [
+      trainLabel ? `Train : ${trainLabel}` : null,
+      extra.departureTime ? `Départ prévu : ${extra.departureTime}` : null,
+      extra.returnTime ? `Retour / arrivée prévue : ${extra.returnTime}` : null,
+    ].filter(Boolean).join("\n");
+    return `Bonjour ${item.nom},
 
 Vous trouverez en pièce jointe la convocation de transport de ${childFirstName} pour le séjour « ${item.sejourName} ».
 
@@ -1605,12 +1671,37 @@ ${trainLines ? `${trainLines}\n\n` : ""}Merci de vérifier les horaires et le po
 À prévoir :
 ${reminderLines}
 
-La décharge de responsabilité est également jointe à cet email.
+La décharge de responsabilité est également jointe.
 
 En cas de question ou d'empêchement, contactez-nous rapidement.
 
 Cordialement,
 L'équipe ColoCrew`;
+  };
+
+  const pdfName = `Convocation-${item.numeroDeReservation || item.id}.pdf`;
+  const downloadFamilyConvocation = async () => {
+    try {
+      const bytes = await buildConvocationPdf(item, extra);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = pdfName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      showToast("Impossible de télécharger la convocation", "error");
+    }
+  };
+
+  const sendFamilyConvocation = async () => {
+    if (!item.email || item.email === "—") {
+      showToast("Aucune adresse email famille", "warning");
+      return;
+    }
+    setSending(true);
+    try {
+      const pdfBytes = await buildConvocationPdf(item, extra);
       const response = await dashboardFetch("/api/send-admin-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1621,11 +1712,11 @@ L'équipe ColoCrew`;
           to: item.email,
           subject: `ColoCrew — Convocation transport ${item.sejourName}`,
           attachment: {
-            filename: `Convocation-${item.numeroDeReservation || item.id}.pdf`,
+            filename: pdfName,
             contentBase64: bytesToBase64(pdfBytes),
             contentType: "application/pdf",
           },
-          body: familyMailBody,
+          body: familyConvocationBody(),
           includeDecharge: true,
         }),
       });
@@ -1767,6 +1858,15 @@ L'équipe ColoCrew`;
           {sending ? "Envoi en cours…" : `Envoyer le mail + PDF à ${item.email}`}
         </button>
       </div>
+      <section className="rp-price-calc" aria-label="Convocation par WhatsApp">
+        <h2 className="rp-price-calc-title">Convocation par WhatsApp</h2>
+        <div className="dash-row-actions">
+          <button type="button" className="dash-btn" disabled={loadingTransport} onClick={downloadFamilyConvocation}>Télécharger la convocation</button>
+          <a className="dash-btn" href="/documents/decharge-responsabilite-colocrew.pdf" download>Télécharger la décharge</a>
+        </div>
+        <ReservationWhatsAppActions reservationId={item.id} phone={whatsappPhone(item.phone)} text={familyConvocationBody()}
+          template="Convocation transport" disabled={loadingTransport || sending} attachments={[pdfName, "Décharge de responsabilité ColoCrew.pdf"]} />
+      </section>
     </div>
   );
 }
@@ -2193,7 +2293,7 @@ const PANEL_TABS = [
   { key: "info",   label: "Infos" },
   { key: "convoyage", label: "Convoyage" },
   { key: "docs",   label: "Documents" },
-  { key: "email",  label: "Email" },
+  { key: "email",  label: "Messages" },
   { key: "edit",   label: "Modifier" },
   { key: "notes",  label: "Notes" },
 ];
@@ -2205,6 +2305,7 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
   const [item, setItem]         = useState(externalItem);
   const [panelTab, setPanelTab] = useState(initialTab);
   const [emailTemplate, setEmailTemplate] = useState("suite_reservation");
+  const [messageChannel, setMessageChannel] = useState("email");
   const [saving, setSaving]     = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [changingStatus, setChangingStatus] = useState(false);
@@ -2227,8 +2328,9 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
     }, () => {});
   }, [reservationId, fullPage, canEdit]);
 
-  const openEmail = (template = "suite_reservation") => {
+  const openEmail = (template = "suite_reservation", channel = "email") => {
     setEmailTemplate(template);
+    setMessageChannel(channel);
     setPanelTab("email");
   };
 
@@ -2403,12 +2505,12 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
 
       {/* Body */}
       <div className="rp-body">
-        {activeTab === "history" && <ReservationHistory item={item} onCrmChange={handleCrmChange} onGoToEmail={() => openEmail()} onComposeMessage={() => openEmail("custom")} onGoToTarif={() => setPanelTab("tarif")} />}
+        {activeTab === "history" && <ReservationHistory item={item} onCrmChange={handleCrmChange} onGoToEmail={() => openEmail()} onComposeMessage={() => openEmail("custom")} onComposeWhatsApp={() => openEmail("custom", "whatsapp")} onFollowUp={() => openEmail("follow_up")} onGoToTarif={() => setPanelTab("tarif")} />}
         {activeTab === "tarif" && <PanelTarifTab item={item} onSave={handleSave} trackActivity={trackActivity} onGoToEmail={() => openEmail()} />}
         {activeTab === "info"  && <PanelInfoTab item={item} />}
         {activeTab === "convoyage" && <ConvoyageInfoTab item={item} />}
         {activeTab === "docs"  && <DocumentsTab item={item} onSave={handleSave} />}
-        {activeTab === "email" && <EmailComposer key={quoteEmailVersion(item.raw)} item={item} initialTemplate={emailTemplate} onGoToTarif={() => setPanelTab("tarif")} onSent={trackActivity ? () => setPanelTab("history") : undefined} />}
+        {activeTab === "email" && <MessageComposer key={quoteEmailVersion(item.raw)} item={item} initialTemplate={emailTemplate} initialChannel={messageChannel} onGoToTarif={() => setPanelTab("tarif")} onSent={trackActivity ? () => setPanelTab("history") : undefined} />}
         {activeTab === "edit"  && <EditTab item={item} onSave={handleSave} trackActivity={trackActivity} checkCapacity={checkCapacity} />}
         {activeTab === "notes" && <NotesTab item={item} onSave={handleSaveNotes} saving={saving} />}
       </div>

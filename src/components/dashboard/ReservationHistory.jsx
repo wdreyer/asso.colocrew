@@ -20,6 +20,7 @@ const ACTIVITY_LABELS = {
   call: "Appel",
   manualEmail: "Email envoyé hors dashboard",
   email: "Email envoyé",
+  whatsapp: "Envoi WhatsApp confirmé",
   note: "Note interne",
   price: "Tarif",
   status: "Statut",
@@ -28,7 +29,7 @@ const ACTIVITY_LABELS = {
   caf: "Réponse CAF reçue",
 };
 
-const CONTACT_LABELS = { call: "appel", manualEmail: "email", email: "email", caf: "réponse CAF" };
+const CONTACT_LABELS = { call: "appel", manualEmail: "email", email: "email", whatsapp: "WhatsApp", caf: "réponse CAF" };
 
 const formatter = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Paris",
@@ -71,6 +72,10 @@ function ActivityItem({ event }) {
       {event.template && <p className="crm-event-author">Modèle {event.template}</p>}
       {!!event.attachments?.length && <p className="crm-event-author">Pièces jointes · {event.attachments.join(", ")}</p>}
       {event.summary && <p className="crm-event-summary">{event.summary}</p>}
+      {event.text && <details>
+        <summary>Voir le message WhatsApp préparé</summary>
+        <p className="crm-event-summary">{event.text}</p>
+      </details>}
       {event.html && <details>
         <summary>Voir le contenu de l’email</summary>
         <iframe title={event.subject || "Contenu de l’email"} sandbox=""
@@ -90,7 +95,7 @@ async function writeCrm(item, user, crmFields, activity) {
   await batch.commit();
 }
 
-function FollowUpCard({ item, followUp, onCrmChange }) {
+function FollowUpCard({ item, followUp, onCrmChange, onFollowUp }) {
   const { currentUser } = useAuth();
   const [date, setDate] = useState(followUp.followUp || "");
   const [note, setNote] = useState(followUp.followUpNote || "");
@@ -155,6 +160,7 @@ function FollowUpCard({ item, followUp, onCrmChange }) {
       </div>
 
       <h3>Prochaine relance</h3>
+      <button type="button" className="dash-btn" onClick={onFollowUp}>Préparer une relance</button>
       {followUp.followUp ? (
         <p className={followUp.followUpLate ? "crm-text-danger" : followUp.followUpDue ? "crm-text-warning" : ""}>
           <strong>{followUp.followUpLate ? "En retard · " : ""}{followUpLabel(followUp.followUp)}</strong>
@@ -239,7 +245,7 @@ function QuoteCard({ item, onGoToTarif, onGoToEmail, onCrmChange }) {
   );
 }
 
-export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onComposeMessage, onCrmChange }) {
+export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onComposeMessage, onComposeWhatsApp, onFollowUp, onCrmChange }) {
   const { currentUser } = useAuth();
   const [snapshot, setSnapshot] = useState(null);
   const [visible, setVisible] = useState(20);
@@ -313,10 +319,11 @@ export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onC
           {item.message && <p className="crm-family-message">« {item.message} »</p>}
           <div className="dash-row-actions">
             <button className="dash-btn dash-btn-primary" type="button" onClick={onComposeMessage}>Écrire un e-mail</button>
+            <button className="dash-btn" type="button" onClick={onComposeWhatsApp}>Écrire sur WhatsApp</button>
           </div>
         </section>
 
-        <FollowUpCard item={item} followUp={followUp} onCrmChange={applyCrm} />
+        <FollowUpCard item={item} followUp={followUp} onCrmChange={applyCrm} onFollowUp={onFollowUp} />
 
         <section className="crm-card">
           <h2>Consigner un échange</h2>

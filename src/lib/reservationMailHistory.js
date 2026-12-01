@@ -3,7 +3,7 @@ import { adminDb } from "@/src/lib/serverFirebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { normalizeReservationStatus } from "@/src/lib/reservations";
 import { quoteEmailVersion, quoteVersion } from "@/src/lib/reservationQuote";
-import { prepareCafReservationLink } from "@/src/lib/serverReservationCaf";
+import { normalizedEmail, prepareCafReservationLink } from "@/src/lib/serverReservationCaf";
 
 export async function prepareReservationMail({ reservationId, requestId, actor, to, subject, html, template, attachments, pricingVersion, includeCaf = false }) {
   if (!/^[\w-]{1,128}$/.test(reservationId || "") || !/^[\w-]{1,64}$/.test(requestId || "")) {
@@ -28,7 +28,10 @@ export async function prepareReservationMail({ reservationId, requestId, actor, 
       throw Object.assign(new Error("Le tarif ou le paiement a changé. Actualisez le devis avant de l’envoyer."), { status: 409 });
     }
     const sentVersion = pricingVersion !== undefined ? quoteVersion(data) : "";
-    const cafReservationToken = includeCaf ? prepareCafReservationLink(transaction, booking, to) : null;
+    if (includeCaf && normalizedEmail(to) !== normalizedEmail(data.legal?.email || data.email)) {
+      throw Object.assign(new Error("La demande CAF doit être envoyée à l’adresse de la famille."), { status: 409 });
+    }
+    const cafReservationToken = includeCaf ? prepareCafReservationLink(transaction, booking) : null;
     const track = ["pending", "waitlist"].includes(normalizeReservationStatus(booking.get("status"))) && !booking.get("archived");
     transaction.set(entry, {
       type: "email",

@@ -6,7 +6,7 @@ import { quoteVersion } from "./reservationQuote";
  * Champs enregistrés sur la réservation, dans `crm` :
  *   lastContactAt     Timestamp du dernier échange avec la famille (appel, email du dashboard ou
  *                     email consigné). Les emails automatiques ne comptent pas.
- *   lastContactType   "call" | "manualEmail" | "email"
+ *   lastContactType   "call" | "manualEmail" | "email" | "whatsapp" | "caf"
  *   nextFollowUpAt    "AAAA-MM-JJ" : date de la prochaine relance prévue ("" : aucune)
  *   nextFollowUpNote  ce qu'il faut faire ce jour-là
  *   ownerUid/ownerName  membre de l'équipe qui suit le dossier

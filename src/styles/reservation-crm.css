@@ -49,6 +49,11 @@
 .crm-caf-response { border-top: var(--dash-border); margin-top: 14px; padding-top: 12px; }
 .crm-caf-response button { margin-top: 6px; }
 .crm-caf-option p { margin: 8px 0 0; }
+.crm-whatsapp-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+.crm-whatsapp-actions { display: grid; gap: 8px; }
+.crm-whatsapp-actions .dash-row-actions { flex-wrap: wrap; }
+.dash-btn.crm-whatsapp-primary { background: #166534; border-color: #166534; color: white; }
+.dash-btn.crm-whatsapp-primary:hover { background: #14532d; }
 .rp-price-calc-actions { flex-wrap: wrap; }
 .crm-log-form label { display: grid; gap: 5px; font-size: .875rem; font-weight: 600; }
 .crm-log-form textarea { resize: vertical; }
