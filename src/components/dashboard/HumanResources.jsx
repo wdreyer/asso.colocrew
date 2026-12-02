@@ -19,7 +19,8 @@ import { useAuth } from "@/src/contexts/AuthContext";
 import { DEFAULT_SALARY_GRID, REFERENCE_DAYS, computeSalary, ensureSalaryGridSeeded, splitPaidLeaveIncluded } from "@/src/lib/salaryGrid";
 import StaffDocumentsPanel, { MemberDocuments } from "@/src/components/dashboard/StaffDocumentsPanel";
 import { AccessForm } from "@/src/components/dashboard/DashboardAccess";
-import { SESSION_BUDGET_ACCESS, sessionBudgetHref } from "@/src/lib/sessionOperations";
+import { SESSION_BUDGET_ACCESS } from "@/src/lib/sessionOperations";
+import { sessionBudgetHref, sessionDashboardHref } from "@/src/lib/dashboardSessions";
 import { dashboardFetch } from "@/src/lib/dashboardFetch";
 import RhNav from "@/src/components/dashboard/rh/RhNav";
 import { STAFF_DOCUMENT_TYPES, documentsByType } from "@/src/lib/staffDocuments";
@@ -489,6 +490,7 @@ function TeamView({ members, contracts, documents, accounts, sessions, season, i
             </span>
           </div>
           <div className="dash-row-actions">
+            <Link className="dash-btn" href={sessionDashboardHref(session.id, "equipe")}>Fiche du séjour</Link>
             <button type="button" className="dash-btn dash-btn-primary" onClick={() => onNewContract(null, session)}>+ Contrat sur cette session</button>
             <button type="button" className="dash-btn" disabled={!sessionGroup.contracts.length} onClick={() => onBatchContracts(sessionGroup)}>PDF groupé recto-verso</button>
             {canDayPlans && <Link className="dash-btn" href={`/dashboard/deroules/${encodeURIComponent(session.id)}`}>Déroulé</Link>}

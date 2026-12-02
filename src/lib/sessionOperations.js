@@ -7,12 +7,6 @@ export const CHILD_DOCUMENT_ACCESS = "childDocuments";
 export const MAX_SESSION_BUDGET_POSTS = 100;
 export const isDirectionBudgetPost = (post) => post.paidBy !== "office";
 
-export function sessionBudgetHref(sessionId, { edit = false, assignmentId = "" } = {}) {
-  const path = "/dashboard/budgets-sejour/" + encodeURIComponent(sessionId);
-  if (!edit && !assignmentId) return path;
-  return path + "?repartir=1" + (assignmentId ? "&direction=" + encodeURIComponent(assignmentId) : "");
-}
-
 export const SUGGESTED_BUDGET_POSTS = [
   "Activités", "Alimentation", "Pharmacie", "Transports sur place", "Matériel pédagogique", "Imprévus",
 ];
@@ -74,7 +68,10 @@ export function isDirectionAssignment(contract) {
 }
 
 export function directionSession(contract, sessions) {
-  if (!isDirectionAssignment(contract)) return null;
+  return isDirectionAssignment(contract) ? assignmentSession(contract, sessions) : null;
+}
+
+export function assignmentSession(contract, sessions) {
   if (contract.sessionId) return sessions.find((session) => session.id === contract.sessionId) || null;
 
   // Older assignments identify one stay and one week within the season.

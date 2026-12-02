@@ -14,6 +14,7 @@ import { db, storage } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { ReservationPanel, mapReservation } from "@/src/components/dashboard/Reservations";
 import { isArchivedRecord, seasonOfRecord, useSeasons } from "@/src/lib/seasons";
+import { sessionDashboardHref } from "@/src/lib/dashboardSessions";
 import { formatDateRange, useSessionCatalog } from "@/src/lib/sessions";
 import {
   EMPTY_TRANSPORT_CALENDAR,
@@ -5836,7 +5837,7 @@ function defaultPeriodKey(calendar) {
   return (periods.find((period) => (period.retour || period.aller) >= today) || periods.at(-1))?.key || "";
 }
 
-function TrajetsTab({ transports, reservations, staffMembers, staffContracts, cityStops, onSave, onDelete, onCreated, onCreate }) {
+function TrajetsTab({ transports, focusDate, reservations, staffMembers, staffContracts, cityStops, onSave, onDelete, onCreated, onCreate }) {
   const calendar = useTransportCalendar();
   const [pickedWeek, setSelectedWeek]   = useState("");
   const [expandedId, setExpandedId]     = useState(null);
@@ -5850,7 +5851,8 @@ function TrajetsTab({ transports, reservations, staffMembers, staffContracts, ci
   );
   const selectedWeek = pickedWeek === OTHER_PERIOD || calendar.periodByKey[pickedWeek]
     ? pickedWeek
-    : defaultPeriodKey(calendar) || (otherTransports.length ? OTHER_PERIOD : "");
+    : calendar.periods.find((period) => period.aller === focusDate || period.retourDates.includes(focusDate))?.key
+      || defaultPeriodKey(calendar) || (otherTransports.length ? OTHER_PERIOD : "");
   const selectedPeriod = calendar.periodByKey[selectedWeek] || null;
 
   const weekTransports = useMemo(
@@ -8041,7 +8043,7 @@ function hydrateTransportForSeason(transport, calendar) {
   };
 }
 
-export default function Transport({ focusDate = "" }) {
+export default function Transport({ focusDate = "", focusTransportId = "", returnSessionId = "" }) {
   const [rawTransports, setTransports]      = useState([]);
   const [rawReservations, setReservations]  = useState([]);
   const [staffMembers, setStaffMembers]     = useState([]);
@@ -8050,7 +8052,8 @@ export default function Transport({ focusDate = "" }) {
   const [financeSummary, setFinanceSummary] = useState(null);
   const [loading, setLoading]               = useState(true);
   const [showNew, setShowNew]               = useState(false);
-  const [activeTab, setActiveTab]           = useState("overview");
+  const [activeTab, setActiveTab]           = useState(focusDate || focusTransportId ? "trajets" : "overview");
+  const [focusExpanded, setFocusExpanded]   = useState(true);
   const [pickedSeason, setPickedSeason]     = useState(() => seasonOfRecord({ date: focusDate }));
   const { showToast } = useToast();
   const { activeSeason, archivedSeasons, seasons } = useSeasons();
@@ -8116,6 +8119,9 @@ export default function Transport({ focusDate = "" }) {
   // The season filter reads `season`: keep it in sync with the date of an edited convoy.
   const withSeason = (item) => ({ ...item, season: seasonOfRecord({ date: item.date }) || item.season || "" });
 
+  const focusedTrip = focusTransportId ? transports.find((trip) => trip.id === focusTransportId) : null;
+  const sessionReturn = returnSessionId ? sessionDashboardHref(returnSessionId, "convoyages") : "";
+
   const handleSave = (updated) =>
     setTransports((prev) => prev.map((t) => (t.id === updated.id ? withSeason(updated) : t)));
 
@@ -8161,8 +8167,8 @@ export default function Transport({ focusDate = "" }) {
     <div className="tr-main-page">
       {/* Header */}
       <div className="tr-main-header">
-        {focusDate && (
-          <Link href="/dashboard/transport" className="tr-back-link">← Retour</Link>
+        {(focusDate || sessionReturn) && (
+          <Link href={sessionReturn || "/dashboard/transport"} className="tr-back-link">{sessionReturn ? "← Retour aux convoyages du séjour" : "← Retour"}</Link>
         )}
         <div className="tr-main-header-row">
           <h1 className="tr-main-title">Convoyages {season}</h1>
@@ -8180,7 +8186,7 @@ export default function Transport({ focusDate = "" }) {
         </div>
 
         {/* Sous-onglets principaux */}
-        <nav className="tr-main-tabs">
+        {!focusTransportId && <nav className="tr-main-tabs">
           {TRANSPORT_MAIN_TABS.map((tab) => (
             <button key={tab.key} type="button"
               className={`tr-main-tab${activeTab === tab.key ? " is-active" : ""}`}
@@ -8194,7 +8200,7 @@ export default function Transport({ focusDate = "" }) {
               )}
             </button>
           ))}
-        </nav>
+        </nav>}
       </div>
 
       {/* Contenu */}
@@ -8244,7 +8250,23 @@ export default function Transport({ focusDate = "" }) {
           )}
 
 
-          {activeTab === "trajets" && (
+          {activeTab === "trajets" && focusTransportId && (
+            focusedTrip ? <TripCard
+              trip={focusedTrip}
+              zoneName={focusedTrip.routeLabel || [focusedTrip.departureCity, focusedTrip.arrivalCity].filter(Boolean).join(" → ")}
+              isExpanded={focusExpanded}
+              onToggle={() => setFocusExpanded((previous) => !previous)}
+              reservations={reservations}
+              staffMembers={staffMembers}
+              staffContracts={staffContracts}
+              cityOptions={cityOptionsFromTransports(transports, cityStops)}
+              onSave={handleSave}
+              onDelete={handleDelete}
+              onCreated={handleCreated}
+            /> : <p className="dash-muted">Ce trajet ne figure plus dans la saison sélectionnée.</p>
+          )}
+
+          {activeTab === "trajets" && !focusTransportId && (
             transports.length === 0 ? (
               <div className="dash-empty-state">
                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" strokeWidth="1.2" strokeLinecap="round" stroke="currentColor">
@@ -8259,6 +8281,7 @@ export default function Transport({ focusDate = "" }) {
               </div>
             ) : (
               <TrajetsTab
+                focusDate={focusDate}
                 transports={transports}
                 reservations={reservations}
                 staffMembers={staffMembers}

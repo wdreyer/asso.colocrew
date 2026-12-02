@@ -3,12 +3,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { requireSessionAccess, sessionError, sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { downloadSessionFile, isOperationId, readSessionForm, recordSessionFile, saveSessionFile } from "@/src/lib/serverSessionFiles";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
-import { isSessionDirector, sessionBudgetDirectors, sessionBudgetProjection } from "@/src/lib/serverBudgetProjection";
+import { isSessionDirector, sessionBudgetRef, sessionBudgetDirectors, sessionBudgetProjection } from "@/src/lib/serverBudgetProjection";
 import { isDirectionBudgetPost, MAX_SESSION_BUDGET_POSTS, SESSION_BUDGET_ACCESS } from "@/src/lib/sessionOperations";
-
-function budgetRef(db, session) {
-  return db.collection("session_budgets").doc(session.id);
-}
 
 function amountInCents(value, minimum = 0) {
   const text = String(value ?? "").trim().replace(",", ".");
@@ -34,7 +30,7 @@ export async function GET(request, { params }) {
       return sessionJson(await sessionBudgetProjection(access));
     }
 
-    const ref = budgetRef(db, session);
+    const ref = sessionBudgetRef(db, session);
     const receiptId = query.get("justificatif");
     if (receiptId !== null) {
       if (!isOperationId(receiptId)) throw sessionError("Justificatif introuvable.", 404);
@@ -78,7 +74,7 @@ export async function PATCH(request, { params }) {
     const { db, session, office, archived, actor } = access;
     if (!office || archived) throw sessionError("Le bureau peut modifier le budget d’une session active.", 403);
     const body = await request.json().catch(() => null);
-    const ref = budgetRef(db, session);
+    const ref = sessionBudgetRef(db, session);
     if (body?.action === "review") {
       const note = typeof body.note === "string" ? body.note.trim() : "";
       if (!isOperationId(body.id) || !["validated", "rejected"].includes(body.status) || note.length > 300 || (body.status === "rejected" && !note)) {
@@ -161,7 +157,7 @@ export async function POST(request, { params }) {
       throw sessionError("Renseignez le poste, le libellé et la date de la dépense.", 400);
     }
     const amountCents = amountInCents(form.get("amount"), 1);
-    const ref = budgetRef(db, session);
+    const ref = sessionBudgetRef(db, session);
     const entry = ref.collection("expenses").doc(id);
     if ((await entry.get()).exists) return sessionJson({ ok: true });
     const file = await saveSessionFile(form.get("file"), "session-budget-receipts/" + session.id);

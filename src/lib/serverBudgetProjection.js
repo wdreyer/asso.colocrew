@@ -3,8 +3,13 @@ import { createHash } from "node:crypto";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { reservationChildCount } from "@/src/lib/reservations";
 import { PRODUCTION_REPORT_ID, normalizeProductionPlan, computeProduction, computeProductionSession } from "@/src/lib/productionBudget";
+import { sessionContractEntries } from "@/src/lib/serverSessionAssignments";
 import { sessionFamilyBookings } from "@/src/lib/serverChildDocuments";
 import { directionSession, isDirectionAssignment } from "@/src/lib/sessionOperations";
+
+export function sessionBudgetRef(db, session) {
+  return db.collection("session_budgets").doc(session.id);
+}
 
 export function confirmedChildCount(bookings) {
   return bookings.reduce((count, entry) => count + reservationChildCount(entry.data()), 0);
@@ -68,16 +73,7 @@ export async function isSessionDirector(contract, access) {
 }
 
 export async function sessionBudgetDirectors(access) {
-  const { db, session } = access;
-  const contracts = db.collection(COLLECTIONS.STAFF_CONTRACTS);
-  const collections = [
-    contracts.where("sessionId", "==", session.id),
-    contracts.where("week", "==", session.week),
-  ];
-  const fields = ["sessionId", "memberId", "memberName", "roleKey", "role", "deleted", "archived", "status",
-    "startDate", "endDate", "stay", "stayCode", "sejourId", "week", "season"];
-  const [matched, legacy] = await Promise.all(collections.map((query) => query.select(...fields).get()));
-  const candidates = matched.docs.concat(legacy.docs.filter((entry) => !entry.data().sessionId));
+  const candidates = await sessionContractEntries(access);
   const results = await Promise.all(candidates.map(async (entry) => {
     const contract = entry.data();
     return await isSessionDirector(contract, access)

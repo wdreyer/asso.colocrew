@@ -1,4 +1,5 @@
 import { CHILD_DOCUMENT_ACCESS, SESSION_BUDGET_ACCESS } from "./sessionOperations";
+import { SESSION_DASHBOARD_PATH, SESSION_DASHBOARD_SECTIONS, SESSION_DASHBOARD_TABS } from "./dashboardSessions";
 
 export const DASHBOARD_NAV = [
   { label: "Vue d’ensemble", href: "/dashboard", icon: "grid", exact: true, section: "overview" },
@@ -33,10 +34,11 @@ export const DASHBOARD_NAV = [
     group: "Opérationnel & pédagogie",
     icon: "calendar",
     items: [
-      { label: "Déroulés de séjour", href: "/dashboard/deroules", icon: "calendar", section: "dayPlans" },
-      { label: "Budgets des séjours", href: "/dashboard/budgets-sejour", icon: "finance", section: SESSION_BUDGET_ACCESS },
-      { label: "Pièces des enfants", href: "/dashboard/pieces-enfants", icon: "file", section: CHILD_DOCUMENT_ACCESS },
-      { label: "Convoyages", href: "/dashboard/transport", icon: "transport", section: "transport" },
+      { label: "Séjours", href: SESSION_DASHBOARD_PATH, icon: "calendar", sections: SESSION_DASHBOARD_SECTIONS },
+      { label: "Déroulés de séjour", href: "/dashboard/deroules", icon: "calendar", section: "dayPlans", hideInNav: true },
+      { label: "Budgets des séjours", href: "/dashboard/budgets-sejour", icon: "finance", section: SESSION_BUDGET_ACCESS, hideInNav: true },
+      { label: "Pièces des enfants", href: "/dashboard/pieces-enfants", icon: "file", section: CHILD_DOCUMENT_ACCESS, hideInNav: true },
+      { label: "Convoyages", href: "/dashboard/transport", icon: "transport", section: "transport", hideInNav: true },
       { label: "Finances", href: "/dashboard/finances", icon: "finance", section: "finance" },
       { label: "Archives des saisons", href: "/dashboard/archives", icon: "archive", section: "archives" },
     ],
@@ -92,7 +94,7 @@ export function effectiveDashboardSections(account) {
 }
 
 export function canOpenDashboardItem(item, isAdmin, sections) {
-  return Boolean(item && (isAdmin || (!item.adminOnly && sections.includes(item.section))));
+  return Boolean(item && (isAdmin || (!item.adminOnly && (item.sections ? item.sections.some((section) => sections.includes(section)) : sections.includes(item.section)))));
 }
 
 export function dashboardPathMatches(pathname, item) {
@@ -101,5 +103,11 @@ export function dashboardPathMatches(pathname, item) {
 
 export function canOpenDashboardPath(pathname, isAdmin, sections) {
   if (pathname === "/dashboard") return isAdmin || sections.length > 0;
+  if (pathname.startsWith(SESSION_DASHBOARD_PATH + "/")) {
+    const [, tabKey = "", ...extra] = pathname.slice(SESSION_DASHBOARD_PATH.length + 1).split("/");
+    const tab = SESSION_DASHBOARD_TABS.find((item) => item.key === tabKey);
+    if (!tab || extra.length) return false;
+    return canOpenDashboardItem(tab.section ? tab : { sections: SESSION_DASHBOARD_SECTIONS }, isAdmin, sections);
+  }
   return canOpenDashboardItem(routes.find((item) => dashboardPathMatches(pathname, item)), isAdmin, sections);
 }

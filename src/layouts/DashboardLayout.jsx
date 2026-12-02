@@ -97,9 +97,9 @@ export default function DashboardLayout({ children }) {
               );
             }
 
-            const items = entry.items.filter(canOpen);
+            const items = entry.items.filter((item) => !item.hideInNav && canOpen(item));
             if (!items.length) return null;
-            const active = items.some(isActive);
+            const active = entry.items.some((item) => canOpen(item) && isActive(item));
             const groupOpen = !closedGroups.has(entry.id);
             const groupId = `dashboard-nav-${entry.id}`;
             return (

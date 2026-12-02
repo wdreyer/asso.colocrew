@@ -26,12 +26,32 @@ export function sessionErrorResponse(error) {
   return sessionJson({ error: status >= 500 ? "Le service est temporairement indisponible." : error.message }, status);
 }
 
-export async function requireSessionAccess(request, sessionId, section) {
-  const user = await requireFirebaseUser(request);
+export async function readSessionContext(db, sessionId) {
   if (!/^.{1,180}__\d{4}-\d{2}-\d{2}$/.test(sessionId) || /[/\\]/.test(sessionId)) {
     throw sessionError("Session introuvable.", 404);
   }
 
+  const collection = db.collection(COLLECTIONS.SEJOURS);
+  const sejourId = sessionId.slice(0, -12);
+  const stay = await collection.doc(sejourId).get();
+  const session = stay.exists ? buildSessionCatalog([{ ...stay.data(), id: stay.id }]).find((item) => item.id === sessionId) : null;
+  if (!session) throw sessionError("Session introuvable.", 404);
+
+  const seasonRef = db.collection(COLLECTIONS.SEASONS).doc(session.season);
+  const season = await seasonRef.get();
+  const archived = season.data()?.status === "archived";
+
+  let catalog = null;
+  async function getCatalog() {
+    catalog ||= collection.select("name", "code", "stayCode", "productionSnapshot.plan.stayCode", "dates").get()
+      .then(({ docs }) => buildSessionCatalog(docs.map((entry) => ({ ...entry.data(), id: entry.id }))));
+    return catalog;
+  }
+  return { session, getCatalog, archived, productionPlanId: stay.get("productionPlanId") };
+}
+
+export async function requireSessionAccess(request, sessionId, section) {
+  const user = await requireFirebaseUser(request);
   const db = adminDb();
   const [admin, account] = await Promise.all([
     db.collection(COLLECTIONS.ADMINS).doc(user.uid).get(),
@@ -45,23 +65,9 @@ export async function requireSessionAccess(request, sessionId, section) {
     throw sessionError("Votre compte ne dispose pas de cet accès.", 403);
   }
 
-  const collection = db.collection(COLLECTIONS.SEJOURS);
-  const sejourId = sessionId.slice(0, -12);
-  const stay = await collection.doc(sejourId).get();
-  const session = stay.exists ? buildSessionCatalog([{ ...stay.data(), id: stay.id }]).find((item) => item.id === sessionId) : null;
-  if (!session) throw sessionError("Session introuvable.", 404);
-
-  const seasonRef = db.collection(COLLECTIONS.SEASONS).doc(session.season);
-  const season = await seasonRef.get();
-  const archived = season.data()?.status === "archived";
-
+  const context = await readSessionContext(db, sessionId);
+  const { session, getCatalog, archived } = context;
   let direction = false;
-  let catalog = null;
-  async function getCatalog() {
-    catalog ||= collection.select("name", "code", "stayCode", "productionSnapshot.plan.stayCode", "dates").get()
-      .then(({ docs }) => buildSessionCatalog(docs.map((entry) => ({ ...entry.data(), id: entry.id }))));
-    return catalog;
-  }
   if (!office || portal) {
     if (archived) throw sessionError("Cette session est archivée.", 403);
     const assignments = await db.collection(COLLECTIONS.STAFF_CONTRACTS).where("memberId", "==", staff.memberId)
@@ -76,7 +82,7 @@ export async function requireSessionAccess(request, sessionId, section) {
   }
 
   return {
-    db, session, getCatalog, archived, office: office && !portal, direction, productionPlanId: stay.get("productionPlanId"),
+    db, ...context, office: office && !portal, direction,
     actor: { uid: user.uid, name: [staff?.firstName, staff?.lastName].filter(Boolean).join(" ") || user.name || user.email || "Bureau" },
   };
 }

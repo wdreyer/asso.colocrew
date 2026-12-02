@@ -7,7 +7,7 @@ import BudgetProjection from "@/src/components/session/BudgetProjection";
 import { SessionProblem, useSessionResource } from "@/src/components/session/SessionOperationsUi";
 import { Loader, inputClass, labelClass } from "@/src/components/espace/ui";
 import { useSessionCatalog } from "@/src/lib/sessions";
-import { sessionBudgetHref } from "@/src/lib/sessionOperations";
+import { sessionBudgetHref } from "@/src/lib/dashboardSessions";
 
 function SessionForecast({ session }) {
   const url = "/api/sessions/" + encodeURIComponent(session.id) + "/budget?espace=bureau&vue=projection";

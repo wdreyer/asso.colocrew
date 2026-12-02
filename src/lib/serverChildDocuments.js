@@ -56,8 +56,8 @@ export async function bookingBelongsToSession(booking, { session, getCatalog }) 
   return matches.length === 1 && matches[0].id === session.id;
 }
 
-export async function sessionFamilyBookings(access) {
-  const { db, session, office } = access;
+export async function sessionFamilyBookings(access, { statuses = ["validated"], includeArchived = access.office } = {}) {
+  const { db, session } = access;
   const reservations = db.collection(COLLECTIONS.RESERVATIONS);
   const dateQuery = (field) => reservations.where(field, ">=", session.startDate).where(field, "<=", session.startDate + "\uf8ff");
   const queries = [reservations.where("sejour.sessionId", "==", session.id), dateQuery("sejour.startDate"), dateQuery("sejourStartDate")];
@@ -67,7 +67,7 @@ export async function sessionFamilyBookings(access) {
   const unique = new Map(snapshots.flatMap((snapshot) => snapshot.docs.map((entry) => [entry.id, entry])));
   const entries = await Promise.all([...unique.values()].map(async (entry) => {
     const booking = entry.data();
-    if (normalizeReservationStatus(booking.status) !== "validated" || (!office && booking.archived)) return null;
+    if (!statuses.includes(normalizeReservationStatus(booking.status)) || (!includeArchived && booking.archived)) return null;
     return await bookingBelongsToSession(booking, access) ? entry : null;
   }));
   return entries.filter(Boolean);
