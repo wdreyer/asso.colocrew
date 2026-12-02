@@ -138,6 +138,10 @@ function findBreakEvenChildren(plan, maxSearch = 200) {
   return null;
 }
 
+function publicPriceFor(plan) {
+  return amount(plan.catalogPricePerChild) || amount(plan.pricePerChild);
+}
+
 function priceForMargin(computed, marginRate) {
   return computed.childCount > 0
     ? Math.ceil(((computed.totalExpenses * (1 + marginRate)) / computed.childCount) * 100) / 100
@@ -145,9 +149,10 @@ function priceForMargin(computed, marginRate) {
 }
 
 function timelineEntriesFor(plans) {
-  return plans.flatMap((plan) => (plan.sessions || [])
-    .filter((session) => session.startDate && session.endDate)
+  return plans.flatMap((plan) => plan.sessions
     .map((session, index) => ({
+      session,
+      index,
       key: `${plan.id}-${index}`,
       planId: plan.id,
       planName: plan.name || "Séjour",
@@ -155,8 +160,8 @@ function timelineEntriesFor(plans) {
       label: `S${index + 1}`,
       startDate: session.startDate,
       endDate: session.endDate,
-      season: seasonOf(session.startDate),
-    })));
+      season: session.startDate ? seasonOf(session.startDate) : "",
+    })).filter((entry) => entry.startDate && entry.endDate));
 }
 
 function dayInfo(dateStr) {
@@ -214,6 +219,7 @@ function planRowsFor(seasonEntries, plans) {
       const plan = plans.find((item) => item.id === planId);
       return {
         planId,
+        plan,
         planName: plan?.name || planSessions[0].planName,
         color: plan?.color || planSessions[0].color,
         sessions: [...planSessions].sort((a, b) => a.startDate.localeCompare(b.startDate)),
@@ -239,6 +245,114 @@ function seasonGroupsFor(plans) {
     const rows = planRowsFor(seasonEntries, plans);
     return { season, rows, days, months, holidayZones, rangeLabel: `${formatFr(rawMin)} → ${formatFr(rawMax)}` };
   });
+}
+
+function ProductionStayTable({ title, rows, onUpdate, onOpen, onDelete }) {
+  return (
+    <div className="production-season-card">
+      <div className="production-season-head">
+        <h3>{title}</h3>
+        <span>{rows.length} séjour{rows.length > 1 ? "s" : ""}</span>
+      </div>
+      {!rows.length ? (
+        <p className="dash-muted">Aucune simulation pour l'instant.</p>
+      ) : (
+        <div className="production-table-wrap">
+          <table className="production-mini-table production-summary-table">
+            <thead>
+              <tr>
+                <th>Couleur</th>
+                <th>Séjour</th>
+                <th>Lieu</th>
+                <th>Âges</th>
+                <th>Semaines</th>
+                <th>Dates</th>
+                <th>Enfants</th>
+                <th>Prix simulé / enfant</th>
+                <th>Recettes</th>
+                <th>Dépenses</th>
+                <th>Marge</th>
+                <th>Taux</th>
+                <th>Statut</th>
+                <th></th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ plan, sessions: planSessions }) => {
+                const sessionCount = planSessions.length;
+                const sessionComputations = planSessions.map(({ session, index }) => ({
+                  session, index,
+                  computed: computeProductionSession(plan, session),
+                }));
+                const totals = sessionComputations.reduce((sum, { computed }) => ({
+                  revenue: sum.revenue + computed.revenue,
+                  expenses: sum.expenses + computed.totalExpenses,
+                  children: sum.children + computed.childCount,
+                }), { revenue: 0, expenses: 0, children: 0 });
+                const { revenue: totalRevenue, expenses: totalExpenses, children: totalChildren } = totals;
+                const totalMargin = totalRevenue - totalExpenses;
+                const totalMarginRate = totalRevenue > 0 ? (totalMargin / totalRevenue) * 100 : 0;
+                return (
+                  <Fragment key={plan.id}>
+                    <tr className="production-plan-summary-row">
+                      <td>
+                        <input
+                          type="color"
+                          className="production-color-input"
+                          value={plan.color || categoryColor(plan.name || plan.id)}
+                          onChange={(event) => onUpdate(plan.id, { color: event.target.value })}
+                          title="Couleur de ce séjour dans le récap saisons"
+                        />
+                      </td>
+                      <td><button type="button" className="production-link-button" onClick={() => onOpen(plan.id)}>{plan.name || "Sans nom"}</button></td>
+                      <td>{plan.location || "-"}</td>
+                      <td>{(plan.ageGroups || []).join(", ") || "-"}</td>
+                      <td>{planSessions.length}</td>
+                      <td className="production-summary-parent-empty">—</td>
+                      <td><strong>{totalChildren}</strong><small className="production-budget-context">total sur {sessionCount} séjour{sessionCount > 1 ? "s" : ""}</small></td>
+                      <td>{currency(plan.pricePerChild)}</td>
+                      <td><strong>{currency(totalRevenue)}</strong><small className="production-budget-context">somme des {sessionCount} séjour{sessionCount > 1 ? "s" : ""}</small></td>
+                      <td><strong>{currency(totalExpenses)}</strong><small className="production-budget-context">somme des {sessionCount} séjour{sessionCount > 1 ? "s" : ""}</small></td>
+                      <td className={totalMargin >= 0 ? "production-margin-positive" : "production-margin-negative"}><strong>{currency(totalMargin)}</strong><small className="production-budget-context">marge cumulée</small></td>
+                      <td>{totalMarginRate.toFixed(1)} %</td>
+                      <td>{plan.linkedStayId ? "Publié" : "Simulation"} · total</td>
+                      <td><button type="button" className="dash-btn dash-btn-secondary" onClick={() => onOpen(plan.id)}>Ouvrir</button></td>
+                      <td><button type="button" className="accounting-table-remove" onClick={() => onDelete(plan.id)}>Supprimer</button></td>
+                    </tr>
+                    {sessionComputations.map(({ session, computed: sessionComputed, index: sessionIndex }) => (
+                      <tr className="production-plan-session-row" key={`${plan.id}-session-${sessionIndex}`}>
+                        <td><span className="production-session-branch">↳</span></td>
+                        <td>
+                          <span className="production-session-budget-label">
+                            <strong>S{sessionIndex + 1}</strong>
+                            <small>{session.startDate ? seasonOf(session.startDate) : "À dater"}</small>
+                          </span>
+                        </td>
+                        <td>{plan.location || "-"}</td>
+                        <td>—</td>
+                        <td>1</td>
+                        <td>{session.startDate ? formatFr(session.startDate) : "-"} → {session.endDate ? formatFr(session.endDate) : "-"}</td>
+                        <td>{sessionComputed.childCount}</td>
+                        <td>{currency(plan.pricePerChild)}</td>
+                        <td>{currency(sessionComputed.revenue)}</td>
+                        <td>{currency(sessionComputed.totalExpenses)}</td>
+                        <td className={sessionComputed.margin >= 0 ? "production-margin-positive" : "production-margin-negative"}>{currency(sessionComputed.margin)}</td>
+                        <td>{sessionComputed.marginRate.toFixed(1)} %</td>
+                        <td>{session.sourceQuote ? `Devis ${session.sourceQuote}` : "Budget unitaire"}</td>
+                        <td></td>
+                        <td></td>
+                      </tr>
+                    ))}
+                  </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </div>
+  );
 }
 
 export default function ProductionSejours() {
@@ -320,13 +434,10 @@ export default function ProductionSejours() {
     }
   }
   const seasonGroups = useMemo(() => seasonGroupsFor(plans), [plans]);
-  const orderedSeasonPlans = useMemo(() => [...plans].sort((a, b) => {
-    const startA = sessionsRange(a.sessions).openDate;
-    const startB = sessionsRange(b.sessions).openDate;
-    const rankA = startA ? SEASONS.indexOf(seasonOf(startA)) : SEASONS.length;
-    const rankB = startB ? SEASONS.indexOf(seasonOf(startB)) : SEASONS.length;
-    if (rankA !== rankB) return rankA - rankB;
-    return String(startA || "9999-12-31").localeCompare(String(startB || "9999-12-31"));
+  const undatedPlans = useMemo(() => plans.flatMap((plan) => {
+    const sessions = plan.sessions.map((session, index) => ({ session, index }))
+      .filter(({ session }) => !session.startDate || !session.endDate);
+    return sessions.length ? [{ plan, sessions }] : [];
   }), [plans]);
 
   const writePlans = (nextPlans, nextSelectedId = selectedPlanId) => {
@@ -548,12 +659,12 @@ export default function ProductionSejours() {
         .map((session) => ({
           startDate: toIsoDate(session.startDate),
           endDate: toIsoDate(session.endDate),
-          basePrice: amount(selectedPlan.pricePerChild),
+          basePrice: publicPriceFor(selectedPlan),
         }));
       if (!sessionDates.length) throw new Error("Ajoute au moins une semaine avec des dates avant de publier.");
       const prices = sessionDates.map((entry) => amount(entry.basePrice)).filter((price) => price > 0);
-      const priceMin = prices.length ? Math.min(...prices) : amount(selectedPlan.pricePerChild);
-      const priceMax = prices.length ? Math.max(...prices) : amount(selectedPlan.pricePerChild);
+      const priceMin = prices.length ? Math.min(...prices) : publicPriceFor(selectedPlan);
+      const priceMax = prices.length ? Math.max(...prices) : publicPriceFor(selectedPlan);
       const linkedStay = selectedPlan.linkedStayId;
       const stayRef = linkedStay
         ? doc(db, COLLECTIONS.SEJOURS, linkedStay)
@@ -1042,9 +1153,14 @@ export default function ProductionSejours() {
     <>
       <div className="production-form-grid production-form-grid-2">
         <label>
-          <span>Prix de vente / enfant</span>
+          <span>Prix retenu dans la simulation / enfant</span>
           <input type="number" step="0.01" min="0" placeholder="ex : 250" value={selectedPlan.pricePerChild || ""} onChange={(event) => updatePlan({ pricePerChild: amount(event.target.value) })} />
-          <small className="production-field-hint">Utilise un des repères ci-dessous, ou saisis ton propre prix.</small>
+          <small className="production-field-hint">Ce montant sert au calcul des recettes et de la marge.</small>
+        </label>
+        <label>
+          <span>Prix affiché / enfant</span>
+          <input type="number" step="0.01" min="0" placeholder={String(selectedPlan.pricePerChild || "")} value={selectedPlan.catalogPricePerChild || ""} onChange={(event) => updatePlan({ catalogPricePerChild: amount(event.target.value) })} />
+          <small className="production-field-hint">Facultatif. Ce prix est utilisé lors de la publication de la fiche séjour.</small>
         </label>
       </div>
       <div className="production-price-tiers">
@@ -1152,236 +1268,137 @@ export default function ProductionSejours() {
       {view === "seasons" ? (
         <div className="production-seasons-recap">
           {seasonGroups.map((group) => (
-            <div className="production-season-card" key={group.season}>
-              <div className="production-season-head">
-                <h3>{group.season}</h3>
-                {group.rows.length > 0 && <span>{group.rangeLabel}</span>}
-              </div>
-              {!group.rows.length ? (
-                <p className="dash-muted">Aucune semaine simulée sur cette saison.</p>
-              ) : (
-                <div className="production-timeline-wrap">
-                  <div className="production-timeline-grid" style={{ width: `${LABEL_WIDTH + group.days.length * DAY_WIDTH}px` }}>
-                    <div className="production-timeline-row production-timeline-months-row">
-                      <div className="production-timeline-label-cell" style={{ width: LABEL_WIDTH }} />
-                      {group.months.map((month) => (
-                        <div key={month.key} className="production-timeline-month-cell" style={{ width: month.count * DAY_WIDTH }}>{month.label}</div>
-                      ))}
-                    </div>
-                    <div className="production-timeline-row">
-                      <div className="production-timeline-label-cell" style={{ width: LABEL_WIDTH }} />
-                      {group.days.map((day) => (
-                        <div key={day.date} className={`production-timeline-daycell ${day.isWeekend ? "is-weekend" : ""}`} style={{ width: DAY_WIDTH }}>{day.letter}</div>
-                      ))}
-                    </div>
-                    <div className="production-timeline-row">
-                      <div className="production-timeline-label-cell" style={{ width: LABEL_WIDTH }} />
-                      {group.days.map((day) => (
-                        <div key={day.date} className={`production-timeline-daycell ${day.isWeekend ? "is-weekend" : ""}`} style={{ width: DAY_WIDTH }}>{day.dayNumber}</div>
-                      ))}
-                    </div>
-                    {group.holidayZones.map((holiday) => {
-                      const startIndex = Math.max(dayIndexOf(group.days, holiday.startDate), 0);
-                      const span = Math.max(daysBetween(holiday.startDate, holiday.endDate), 1);
-                      const holidayTitle = `Zone ${holiday.zone} · ${formatFr(holiday.startDate)} → ${formatFr(holiday.endDate)} · Reprise le ${formatFr(holiday.returnDate)} · Académies : ${holiday.academies} · Villes repères : ${holiday.cities}`;
-                      return (
-                        <div className="production-timeline-row production-timeline-holiday-row" key={holiday.zone}>
-                          <div className="production-timeline-label-cell" style={{ width: LABEL_WIDTH }}>Vacances · zone {holiday.zone}</div>
+            <Fragment key={group.season}>
+              <div className="production-season-card">
+                <div className="production-season-head">
+                  <h3>{group.season}</h3>
+                  {group.rows.length > 0 && <span>{group.rangeLabel}</span>}
+                </div>
+                {!group.rows.length ? (
+                  <p className="dash-muted">Aucune semaine simulée sur cette saison.</p>
+                ) : (
+                  <div className="production-timeline-wrap">
+                    <div className="production-timeline-grid" style={{ width: `${LABEL_WIDTH + group.days.length * DAY_WIDTH}px` }}>
+                      <div className="production-timeline-row production-timeline-months-row">
+                        <div className="production-timeline-label-cell" style={{ width: LABEL_WIDTH }} />
+                        {group.months.map((month) => (
+                          <div key={month.key} className="production-timeline-month-cell" style={{ width: month.count * DAY_WIDTH }}>{month.label}</div>
+                        ))}
+                      </div>
+                      <div className="production-timeline-row">
+                        <div className="production-timeline-label-cell" style={{ width: LABEL_WIDTH }} />
+                        {group.days.map((day) => (
+                          <div key={day.date} className={`production-timeline-daycell ${day.isWeekend ? "is-weekend" : ""}`} style={{ width: DAY_WIDTH }}>{day.letter}</div>
+                        ))}
+                      </div>
+                      <div className="production-timeline-row">
+                        <div className="production-timeline-label-cell" style={{ width: LABEL_WIDTH }} />
+                        {group.days.map((day) => (
+                          <div key={day.date} className={`production-timeline-daycell ${day.isWeekend ? "is-weekend" : ""}`} style={{ width: DAY_WIDTH }}>{day.dayNumber}</div>
+                        ))}
+                      </div>
+                      {group.holidayZones.map((holiday) => {
+                        const startIndex = Math.max(dayIndexOf(group.days, holiday.startDate), 0);
+                        const span = Math.max(daysBetween(holiday.startDate, holiday.endDate), 1);
+                        const holidayTitle = `Zone ${holiday.zone} · ${formatFr(holiday.startDate)} → ${formatFr(holiday.endDate)} · Reprise le ${formatFr(holiday.returnDate)} · Académies : ${holiday.academies} · Villes repères : ${holiday.cities}`;
+                        return (
+                          <div className="production-timeline-row production-timeline-holiday-row" key={holiday.zone}>
+                            <div className="production-timeline-label-cell" style={{ width: LABEL_WIDTH }}>Vacances · zone {holiday.zone}</div>
+                            <div className="production-timeline-row-track" style={{ width: group.days.length * DAY_WIDTH }}>
+                              {group.days.map((day, index) => day.isWeekend && (
+                                <div key={day.date} className="production-timeline-weekend-col" style={{ left: `${index * DAY_WIDTH}px`, width: `${DAY_WIDTH}px` }} />
+                              ))}
+                              <div
+                                className="production-timeline-holiday-bar"
+                                style={{
+                                  left: `${startIndex * DAY_WIDTH}px`,
+                                  width: `${span * DAY_WIDTH}px`,
+                                  background: holiday.background,
+                                  borderColor: holiday.color,
+                                  color: holiday.color,
+                                }}
+                                title={holidayTitle}
+                                aria-label={holidayTitle}
+                                tabIndex={0}
+                              >
+                                Zone {holiday.zone} · {formatFr(holiday.startDate)} → {formatFr(holiday.endDate)}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {group.rows.map((row) => (
+                        <div className="production-timeline-row production-timeline-plan-row" key={row.planId}>
+                          <div className="production-timeline-label-cell" style={{ width: LABEL_WIDTH }} title={row.planName}>{row.planName}</div>
                           <div className="production-timeline-row-track" style={{ width: group.days.length * DAY_WIDTH }}>
                             {group.days.map((day, index) => day.isWeekend && (
                               <div key={day.date} className="production-timeline-weekend-col" style={{ left: `${index * DAY_WIDTH}px`, width: `${DAY_WIDTH}px` }} />
                             ))}
-                            <div
-                              className="production-timeline-holiday-bar"
-                              style={{
-                                left: `${startIndex * DAY_WIDTH}px`,
-                                width: `${span * DAY_WIDTH}px`,
-                                background: holiday.background,
-                                borderColor: holiday.color,
-                                color: holiday.color,
-                              }}
-                              title={holidayTitle}
-                              aria-label={holidayTitle}
-                              tabIndex={0}
-                            >
-                              Zone {holiday.zone} · {formatFr(holiday.startDate)} → {formatFr(holiday.endDate)}
-                            </div>
+                            {row.sessions.map((session) => {
+                              const startIndex = Math.max(dayIndexOf(group.days, session.startDate), 0);
+                              const span = Math.max(daysBetween(session.startDate, session.endDate), 1);
+                              const durationLabel = `${formatFr(session.startDate)} → ${formatFr(session.endDate)} (${span}j)`;
+                              return (
+                                <div
+                                  key={session.key}
+                                  className="production-timeline-bar"
+                                  style={{ left: `${startIndex * DAY_WIDTH}px`, width: `${span * DAY_WIDTH}px`, background: row.color }}
+                                  title={`${row.planName} · ${durationLabel}`}
+                                >
+                                  <span>{durationLabel}</span>
+                                </div>
+                              );
+                            })}
                           </div>
-                        </div>
-                      );
-                    })}
-                    {group.rows.map((row) => (
-                      <div className="production-timeline-row production-timeline-plan-row" key={row.planId}>
-                        <div className="production-timeline-label-cell" style={{ width: LABEL_WIDTH }} title={row.planName}>{row.planName}</div>
-                        <div className="production-timeline-row-track" style={{ width: group.days.length * DAY_WIDTH }}>
-                          {group.days.map((day, index) => day.isWeekend && (
-                            <div key={day.date} className="production-timeline-weekend-col" style={{ left: `${index * DAY_WIDTH}px`, width: `${DAY_WIDTH}px` }} />
-                          ))}
-                          {row.sessions.map((session) => {
-                            const startIndex = Math.max(dayIndexOf(group.days, session.startDate), 0);
-                            const span = Math.max(daysBetween(session.startDate, session.endDate), 1);
-                            const durationLabel = `${formatFr(session.startDate)} → ${formatFr(session.endDate)} (${span}j)`;
-                            return (
-                              <div
-                                key={session.key}
-                                className="production-timeline-bar"
-                                style={{ left: `${startIndex * DAY_WIDTH}px`, width: `${span * DAY_WIDTH}px`, background: row.color }}
-                                title={`${row.planName} · ${durationLabel}`}
-                              >
-                                <span>{durationLabel}</span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {group.holidayZones.length > 0 && (
-                    <div className="production-holiday-details">
-                      {group.holidayZones.map((holiday) => (
-                        <div className="production-holiday-detail" key={holiday.zone}>
-                          <div className="production-holiday-detail-head">
-                            <span className="production-holiday-swatch" style={{ background: holiday.color }} />
-                            <strong>Zone {holiday.zone}</strong>
-                            <span>{formatFr(holiday.startDate)} → {formatFr(holiday.endDate)} · reprise {formatFr(holiday.returnDate)}</span>
-                          </div>
-                          <p><strong>Académies :</strong> {holiday.academies}</p>
-                          <p><strong>Villes repères :</strong> {holiday.cities}</p>
                         </div>
                       ))}
-                      <a
-                        className="production-holiday-source"
-                        href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000052416058"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Calendrier scolaire officiel 2026-2027
-                      </a>
                     </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-
-          <div className="production-season-card">
-            <div className="production-season-head">
-              <h3>Synthèse des simulations</h3>
-              <span>{plans.length} plan{plans.length > 1 ? "s" : ""}</span>
-            </div>
-            {!plans.length ? (
-              <p className="dash-muted">Aucune simulation pour l'instant.</p>
-            ) : (
-              <div className="production-table-wrap">
-                <table className="production-mini-table production-summary-table">
-                  <thead>
-                    <tr>
-                      <th>Couleur</th>
-                      <th>Séjour</th>
-                      <th>Lieu</th>
-                      <th>Âges</th>
-                      <th>Semaines</th>
-                      <th>Dates</th>
-                      <th>Enfants</th>
-                      <th>Prix/enfant</th>
-                      <th>Recettes</th>
-                      <th>Dépenses</th>
-                      <th>Marge</th>
-                      <th>Taux</th>
-                      <th>Statut</th>
-                      <th></th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orderedSeasonPlans.map((plan, planIndex) => {
-                      const planRange = sessionsRange(plan.sessions);
-                      const planSessions = plan.sessions || [];
-                      const planSeason = planRange.openDate ? seasonOf(planRange.openDate) : "Sans date";
-                      const previousRange = planIndex > 0 ? sessionsRange(orderedSeasonPlans[planIndex - 1].sessions) : null;
-                      const previousSeason = previousRange?.openDate ? seasonOf(previousRange.openDate) : "Sans date";
-                      const showSeasonDivider = planIndex === 0 || planSeason !== previousSeason;
-                      const sessionCount = Math.max(planSessions.length, 1);
-                      const sessionComputations = planSessions.map((session) => ({
-                        session,
-                        computed: computeProductionSession(plan, session),
-                      }));
-                      const fallbackComputation = computeProduction(plan);
-                      const totalRevenue = sessionComputations.length
-                        ? sessionComputations.reduce((sum, item) => sum + item.computed.revenue, 0)
-                        : fallbackComputation.revenue;
-                      const totalExpenses = sessionComputations.length
-                        ? sessionComputations.reduce((sum, item) => sum + item.computed.totalExpenses, 0)
-                        : fallbackComputation.totalExpenses;
-                      const totalMargin = totalRevenue - totalExpenses;
-                      const totalChildren = sessionComputations.length
-                        ? sessionComputations.reduce((sum, item) => sum + item.computed.childCount, 0)
-                        : fallbackComputation.childCount;
-                      const totalMarginRate = totalRevenue > 0 ? (totalMargin / totalRevenue) * 100 : 0;
-                      return (
-                        <Fragment key={plan.id}>
-                          {showSeasonDivider && (
-                            <tr className="production-season-divider">
-                              <td colSpan="15">{planSeason}</td>
-                            </tr>
-                          )}
-                          <tr className="production-plan-summary-row">
-                            <td>
-                              <input
-                                type="color"
-                                className="production-color-input"
-                                value={plan.color || categoryColor(plan.name || plan.id)}
-                                onChange={(event) => updatePlanById(plan.id, { color: event.target.value })}
-                                title="Couleur de ce séjour dans le récap saisons"
-                              />
-                            </td>
-                            <td><button type="button" className="production-link-button" onClick={() => openPlan(plan.id)}>{plan.name || "Sans nom"}</button></td>
-                            <td>{plan.location || "-"}</td>
-                            <td>{(plan.ageGroups || []).join(", ") || "-"}</td>
-                            <td>{planSessions.length}</td>
-                            <td className="production-summary-parent-empty">—</td>
-                            <td><strong>{totalChildren}</strong><small className="production-budget-context">total sur {sessionCount} séjour{sessionCount > 1 ? "s" : ""}</small></td>
-                            <td>{currency(plan.pricePerChild)}</td>
-                            <td><strong>{currency(totalRevenue)}</strong><small className="production-budget-context">somme des {sessionCount} séjour{sessionCount > 1 ? "s" : ""}</small></td>
-                            <td><strong>{currency(totalExpenses)}</strong><small className="production-budget-context">somme des {sessionCount} séjour{sessionCount > 1 ? "s" : ""}</small></td>
-                            <td className={totalMargin >= 0 ? "production-margin-positive" : "production-margin-negative"}><strong>{currency(totalMargin)}</strong><small className="production-budget-context">marge cumulée</small></td>
-                            <td>{totalMarginRate.toFixed(1)} %</td>
-                            <td>{plan.linkedStayId ? "Publié" : "Simulation"} · total</td>
-                            <td><button type="button" className="dash-btn dash-btn-secondary" onClick={() => openPlan(plan.id)}>Ouvrir</button></td>
-                            <td><button type="button" className="accounting-table-remove" onClick={() => deletePlanById(plan.id)}>Supprimer</button></td>
-                          </tr>
-                          {sessionComputations.map(({ session, computed: sessionComputed }, sessionIndex) => (
-                            <tr className="production-plan-session-row" key={`${plan.id}-session-${sessionIndex}`}>
-                              <td><span className="production-session-branch">↳</span></td>
-                              <td>
-                                <span className="production-session-budget-label">
-                                  <strong>S{sessionIndex + 1}</strong>
-                                  <small>{session.startDate ? seasonOf(session.startDate) : "À dater"}</small>
-                                </span>
-                              </td>
-                              <td>{plan.location || "-"}</td>
-                              <td>—</td>
-                              <td>1</td>
-                              <td>{session.startDate ? formatFr(session.startDate) : "-"} → {session.endDate ? formatFr(session.endDate) : "-"}</td>
-                              <td>{sessionComputed.childCount}</td>
-                              <td>{currency(plan.pricePerChild)}</td>
-                              <td>{currency(sessionComputed.revenue)}</td>
-                              <td>{currency(sessionComputed.totalExpenses)}</td>
-                              <td className={sessionComputed.margin >= 0 ? "production-margin-positive" : "production-margin-negative"}>{currency(sessionComputed.margin)}</td>
-                              <td>{sessionComputed.marginRate.toFixed(1)} %</td>
-                              <td>{session.sourceQuote ? `Devis ${session.sourceQuote}` : "Budget unitaire"}</td>
-                              <td></td>
-                              <td></td>
-                            </tr>
-                          ))}
-                        </Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                    {group.holidayZones.length > 0 && (
+                      <div className="production-holiday-details">
+                        {group.holidayZones.map((holiday) => (
+                          <div className="production-holiday-detail" key={holiday.zone}>
+                            <div className="production-holiday-detail-head">
+                              <span className="production-holiday-swatch" style={{ background: holiday.color }} />
+                              <strong>Zone {holiday.zone}</strong>
+                              <span>{formatFr(holiday.startDate)} → {formatFr(holiday.endDate)} · reprise {formatFr(holiday.returnDate)}</span>
+                            </div>
+                            <p><strong>Académies :</strong> {holiday.academies}</p>
+                            <p><strong>Villes repères :</strong> {holiday.cities}</p>
+                          </div>
+                        ))}
+                        <a
+                          className="production-holiday-source"
+                          href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000052416058"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Calendrier scolaire officiel 2026-2027
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+              {group.rows.length > 0 && (
+                <ProductionStayTable
+                  title={"Séjours " + group.season.toLocaleLowerCase("fr")}
+                  rows={group.rows}
+                  onUpdate={updatePlanById}
+                  onOpen={openPlan}
+                  onDelete={deletePlanById}
+                />
+              )}
+            </Fragment>
+          ))}
+          {undatedPlans.length > 0 && (
+            <ProductionStayTable
+              title="Séjours à dater"
+              rows={undatedPlans}
+              onUpdate={updatePlanById}
+              onOpen={openPlan}
+              onDelete={deletePlanById}
+            />
+          )}
         </div>
       ) : !selectedPlan ? (
         <div className="production-main">
@@ -1599,8 +1616,8 @@ export default function ProductionSejours() {
                 <strong>{sessions.length} · {openDate || "-"} → {closeDate || "-"}</strong>
               </div>
               <div>
-                <span>Prix public</span>
-                <strong>{currency(selectedPlan.pricePerChild)}</strong>
+                <span>Prix à publier</span>
+                <strong>{currency(publicPriceFor(selectedPlan))}</strong>
               </div>
               <div>
                 <span>Prix d'équilibre</span>
