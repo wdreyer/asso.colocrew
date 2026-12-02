@@ -4,14 +4,16 @@ export const PRODUCTION_UNITS = [
   { key: "fixed", label: "Forfait séjour" },
   { key: "manual", label: "Quantité libre" },
   { key: "perChild", label: "Par enfant" },
-  { key: "perStaff", label: "Par membre staff" },
+  { key: "perStaff", label: "Par membre de l’équipe" },
   { key: "perPerson", label: "Par personne" },
   { key: "perDay", label: "Par jour" },
   { key: "perNight", label: "Par nuit" },
   { key: "perChildDay", label: "Par enfant / jour" },
+  { key: "perChildNight", label: "Par enfant / nuit" },
+  { key: "perStaffDay", label: "Par membre de l’équipe / jour" },
   { key: "perPersonDay", label: "Par personne / jour" },
   { key: "perPersonNight", label: "Par personne par nuit" },
-  { key: "perStaffNight", label: "Par membre du staff / nuit" },
+  { key: "perStaffNight", label: "Par membre de l’équipe / nuit" },
 ];
 
 export const DEFAULT_PRODUCTION_EXPENSES = [
@@ -157,50 +159,33 @@ export function normalizeProductionPlan(plan) {
   };
 }
 
-function productionExpenseTotal(line, plan, staffCount) {
-  const unitAmount = amount(line.unitAmount);
-  const quantity = amount(line.quantity || 1);
-  const children = amount(plan.childCount);
-  const days = Math.max(amount(plan.days), 0);
-  const nights = Math.max(amount(plan.nights), 0);
-  const people = children + amount(staffCount);
-  const multiplier = {
-    fixed: 1,
-    manual: quantity,
-    perChild: children * quantity,
-    perStaff: amount(staffCount) * quantity,
-    perPerson: people * quantity,
-    perDay: days * quantity,
-    perNight: nights * quantity,
-    perChildDay: children * days * quantity,
-    perPersonDay: people * days * quantity,
-    perPersonNight: people * nights * quantity,
-    perStaffNight: amount(staffCount) * nights * quantity,
-  }[line.unit] ?? 1;
-  return Math.round(unitAmount * multiplier * 100) / 100;
+function productionExpenseBasis(unit, { children, days, nights, staffCount, staffDays, staffNights }) {
+  const people = children + staffCount;
+  const personDays = children * days + staffDays;
+  const personNights = children * nights + staffNights;
+  const attendance = {
+    perChild: [children, `${children} enfants`],
+    perStaff: [staffCount, `${staffCount} adultes`],
+    perPerson: [people, `${people} personnes`],
+    perDay: [days, `${days} jours`],
+    perNight: [nights, `${nights} nuits`],
+    perChildDay: [children * days, `${children} enfants × ${days} jours`],
+    perChildNight: [children * nights, `${children} enfants × ${nights} nuits`],
+    perStaffDay: [staffDays, staffDays === staffCount * days ? `${staffCount} adultes × ${days} jours` : `${staffDays} jours de présence de l’équipe`],
+    perStaffNight: [staffNights, staffNights === staffCount * nights ? `${staffCount} adultes × ${nights} nuits` : `${staffNights} nuitées de l’équipe`],
+    perPersonDay: [personDays, personDays === people * days ? `${people} personnes × ${days} jours` : `${personDays} journées de présence (enfants et équipe)`],
+    perPersonNight: [personNights, personNights === people * nights ? `${people} personnes × ${nights} nuits` : `${personNights} nuitées (enfants et équipe)`],
+  };
+  return attendance[unit] || [1, ""];
 }
 
-function productionExpenseFormula(line, plan, staffCount) {
+function calculateProductionExpense(line, attendance) {
   const unitAmount = currency(line.unitAmount);
-  const quantity = amount(line.quantity || 1);
-  const children = amount(plan.childCount);
-  const days = amount(plan.days);
-  const nights = amount(plan.nights);
-  const people = children + amount(staffCount);
-  const unitLabel = PRODUCTION_UNITS.find((unit) => unit.key === line.unit)?.label || "Forfait";
-  return {
-    fixed: `${unitAmount}`,
-    manual: `${quantity} × ${unitAmount}`,
-    perChild: `${children} enfants × ${quantity} × ${unitAmount}`,
-    perStaff: `${amount(staffCount)} staff × ${quantity} × ${unitAmount}`,
-    perPerson: `${people} personnes × ${quantity} × ${unitAmount}`,
-    perDay: `${days} jours × ${quantity} × ${unitAmount}`,
-    perNight: `${nights} nuits × ${quantity} × ${unitAmount}`,
-    perChildDay: `${children} enfants × ${days} jours × ${quantity} × ${unitAmount}`,
-    perPersonDay: `${people} personnes × ${days} jours × ${quantity} × ${unitAmount}`,
-    perPersonNight: `${people} personnes × ${nights} nuits × ${quantity} × ${unitAmount}`,
-    perStaffNight: `${amount(staffCount)} staff × ${nights} nuits × ${quantity} × ${unitAmount}`,
-  }[line.unit] || `${unitLabel} · ${unitAmount}`;
+  if (line.unit === "fixed") return { total: Math.round(line.unitAmount * 100) / 100, formula: unitAmount };
+  const [basis, label] = productionExpenseBasis(line.unit, attendance);
+  const formula = [label, line.quantity !== 1 || !label ? line.quantity : "", unitAmount]
+    .filter((factor) => factor !== "").join(" × ");
+  return { total: Math.round(line.unitAmount * basis * line.quantity * 100) / 100, formula };
 }
 
 function summarizeProductionByCategory(expenses) {
@@ -220,12 +205,6 @@ export function effectiveAnimatorCount(plan, childCount) {
   return amount(plan.animatorCount);
 }
 
-function foodCostFor(plan, staffCount) {
-  if (plan.mealPlan !== "autogestion") return 0;
-  const people = amount(plan.childCount) + amount(staffCount);
-  return Math.round(amount(plan.mealsPerDay) * amount(plan.mealCostPerPerson) * people * amount(plan.days) * 100) / 100;
-}
-
 export function computeProduction(planInput, options = {}) {
   const plan = normalizeProductionPlan(planInput);
   const expenseOverrides = options.expenseOverrides && typeof options.expenseOverrides === "object"
@@ -236,25 +215,31 @@ export function computeProduction(planInput, options = {}) {
       ? { ...line, unitAmount: amount(expenseOverrides[line.key]) }
       : line
   ));
-  const calcPlan = {
-    ...plan,
-    childCount: options.childCount != null ? amount(options.childCount) : amount(plan.childCount),
-    expenses,
-  };
-  const animatorCount = effectiveAnimatorCount(plan, calcPlan.childCount);
-  const staffCount = amount(plan.directorCount) + animatorCount;
+  const staffing = options.staffing;
+  const children = amount(options.childCount ?? plan.childCount);
+  const days = options.days ?? plan.days;
+  const nights = Math.max(days - 1, 0);
+  const animatorCount = effectiveAnimatorCount(plan, children);
+  const staffCount = staffing?.count ?? (amount(plan.directorCount) + animatorCount);
+  const staffDays = staffing?.days ?? staffCount * days;
+  const staffNights = staffing?.nights ?? staffCount * nights;
+  const directorDays = staffing?.directorDays ?? amount(plan.directorCount) * days;
+  const animatorDays = staffing?.animatorDays ?? animatorCount * days;
+  const multiplier = amount(plan.staffCostMultiplier || 1);
   const simulatedStaffCost = Math.round((
-    (amount(plan.directorCount) * amount(plan.directorNetDay) * amount(plan.days))
-    + (animatorCount * amount(plan.animatorNetDay) * amount(plan.days))
-  ) * amount(plan.staffCostMultiplier || 1) * 100) / 100;
+    directorDays * amount(plan.directorNetDay) + animatorDays * amount(plan.animatorNetDay)
+  ) * multiplier * 100) / 100;
   const rhCost = simulatedStaffCost;
-  const foodCost = foodCostFor(calcPlan, staffCount);
-  const revenue = Math.round(((amount(plan.pricePerChild) * amount(calcPlan.childCount)) + amount(plan.extraRevenue)) * 100) / 100;
-  const expenseRows = calcPlan.expenses.map((line) => ({
+  const attendance = { children, days, nights, staffCount, staffDays, staffNights };
+  const [mealDays, mealBasis] = productionExpenseBasis("perPersonDay", attendance);
+  const meals = plan.mealPlan === "autogestion";
+  const foodCost = meals ? Math.round(amount(plan.mealsPerDay) * amount(plan.mealCostPerPerson) * mealDays * 100) / 100 : 0;
+  const revenue = Math.round((amount(plan.pricePerChild) * children + amount(plan.extraRevenue)) * 100) / 100;
+  const expenseRows = expenses.map((line) => ({
     ...line,
-    total: productionExpenseTotal(line, calcPlan, staffCount),
-    formula: productionExpenseFormula(line, calcPlan, staffCount),
+    ...calculateProductionExpense(line, attendance),
   }));
+
   const operationalExpenses = expenseRows.reduce((sum, line) => sum + amount(line.total), 0);
   const totalExpenses = Math.round((operationalExpenses + rhCost + foodCost) * 100) / 100;
   const calculatedExpenseRows = [
@@ -262,7 +247,9 @@ export function computeProduction(planInput, options = {}) {
       key: "calculated-rh",
       label: "Salaires et charges RH",
       category: "RH",
-      formula: `${staffCount} staff × ${amount(plan.days)} jours · coefficient ${amount(plan.staffCostMultiplier || 1).toFixed(2)}`,
+      formula: staffing
+        ? `(${directorDays} j de direction × ${currency(plan.directorNetDay)} + ${animatorDays} j d’animation × ${currency(plan.animatorNetDay)}) × ${multiplier.toFixed(2)}`
+        : `${staffCount} adultes × ${days} jours · coefficient ${multiplier.toFixed(2)}`,
       total: rhCost,
       calculated: true,
     },
@@ -270,8 +257,8 @@ export function computeProduction(planInput, options = {}) {
       key: "calculated-food",
       label: "Nourriture",
       category: "Nourriture",
-      formula: plan.mealPlan === "autogestion"
-        ? `${amount(plan.mealsPerDay)} repas × ${amount(plan.days)} jours × ${amount(calcPlan.childCount) + staffCount} personnes × ${currency(plan.mealCostPerPerson)}`
+      formula: meals
+        ? `${amount(plan.mealsPerDay)} repas × ${mealBasis} × ${currency(plan.mealCostPerPerson)}`
         : "Pension complète incluse dans l’hébergement",
       total: foodCost,
       calculated: true,
@@ -280,10 +267,10 @@ export function computeProduction(planInput, options = {}) {
   const allExpenseRows = [...expenseRows, ...calculatedExpenseRows];
   const margin = Math.round((revenue - totalExpenses) * 100) / 100;
   const marginRate = revenue > 0 ? (margin / revenue) * 100 : 0;
-  const breakEvenPrice = amount(calcPlan.childCount) > 0 ? totalExpenses / amount(calcPlan.childCount) : 0;
+  const breakEvenPrice = children > 0 ? totalExpenses / children : 0;
   return {
     plan,
-    childCount: amount(calcPlan.childCount),
+    childCount: children,
     animatorCount,
     staffCount,
     simulatedStaffCost,

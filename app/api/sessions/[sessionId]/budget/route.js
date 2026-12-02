@@ -4,6 +4,7 @@ import { requireSessionAccess, sessionError, sessionErrorResponse, sessionJson }
 import { downloadSessionFile, isOperationId, readSessionForm, recordSessionFile, saveSessionFile } from "@/src/lib/serverSessionFiles";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { isSessionDirector, sessionBudgetRef, sessionBudgetDirectors, sessionBudgetProjection } from "@/src/lib/serverBudgetProjection";
+import { sessionContractEntries } from "@/src/lib/serverSessionAssignments";
 import { isDirectionBudgetPost, MAX_SESSION_BUDGET_POSTS, SESSION_BUDGET_ACCESS } from "@/src/lib/sessionOperations";
 
 function amountInCents(value, minimum = 0) {
@@ -44,11 +45,12 @@ export async function GET(request, { params }) {
       return await downloadSessionFile(entry.data());
     }
 
+    const assignments = office ? sessionContractEntries(access) : null;
     const [budget, expenses, projection, directors] = await Promise.all([
       ref.get(),
       ref.collection("expenses").orderBy("createdAt", "desc").get(),
-      office ? sessionBudgetProjection(access) : null,
-      office && !archived ? sessionBudgetDirectors(access) : [],
+      office ? sessionBudgetProjection(access, assignments) : null,
+      office && !archived ? sessionBudgetDirectors(access, assignments) : [],
     ]);
     const saved = budget.data();
     const posts = (saved?.posts || []).filter((post) => office || isDirectionBudgetPost(post));

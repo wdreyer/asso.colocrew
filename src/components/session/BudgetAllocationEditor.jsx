@@ -10,7 +10,7 @@ import { SessionProblem } from "./SessionOperationsUi";
 const postName = (value) => String(value).trim().toLocaleLowerCase("fr");
 const editablePost = (post) => ({ ...post, paidBy: isDirectionBudgetPost(post) ? "direction" : "office", amount: String(post.amountCents / 100) });
 const initialPost = (label = "", paidBy = "direction") => ({ id: crypto.randomUUID(), label, amount: "", paidBy });
-const plannedAmount = (line, confirmed) => Math.max(confirmed > 0 ? line.totalCents : line.plannedCents, 0);
+const costSuggestion = (line, projection) => Math.max(projection.people > 0 ? line.totalCents : line.plannedCents, 0);
 const amountCents = (input) => Math.round((Number(String(input).replace(",", ".")) || 0) * 100);
 
 function importProduction(draft, projection) {
@@ -28,7 +28,7 @@ function importProduction(draft, projection) {
     let suffix = 2;
     while (names.has(postName(label))) label = base + " (" + suffix++ + ")";
     names.add(postName(label));
-    rows.push({ ...initialPost(label, "office"), amount: String(plannedAmount(line, projection.confirmed) / 100), productionKey: line.key });
+    rows.push({ ...initialPost(label, "office"), amount: String(costSuggestion(line, projection) / 100), productionKey: line.key });
   }
   return rows;
 }
@@ -86,7 +86,7 @@ export default function BudgetAllocationEditor({ url, data, prepareFor, onSave, 
                 <label>
                   <span className={labelClass}>Dépense</span>
                   <input value={post.label} onChange={(event) => updatePost(post.id, { label: event.target.value })} maxLength={80} required className={inputClass} />
-                  {line && <span className="mt-1 block text-xs text-[#6b5c7b]">{line.formula}</span>}
+                  {line && <span className="mt-1 block text-xs text-[#6b5c7b]">{projection.people > 0 ? line.formula : line.plannedFormula}</span>}
                 </label>
                 <label>
                   <span className={labelClass}>Réglé par</span>
@@ -101,8 +101,8 @@ export default function BudgetAllocationEditor({ url, data, prepareFor, onSave, 
                     <input value={post.amount} onChange={(event) => updatePost(post.id, { amount: event.target.value })} inputMode="decimal" maxLength={9} required className={inputClass} />
                   </label>
                   {line && (
-                    <button type="button" className="mt-1 text-xs font-bold text-[#9c2a59] underline" onClick={() => updatePost(post.id, { amount: String(plannedAmount(line, projection.confirmed) / 100) })}>
-                      Reprendre {formatBudgetAmount(plannedAmount(line, projection.confirmed))}
+                    <button type="button" className="mt-1 text-xs font-bold text-[#9c2a59] underline" onClick={() => updatePost(post.id, { amount: String(costSuggestion(line, projection) / 100) })}>
+                      Reprendre {formatBudgetAmount(costSuggestion(line, projection))}
                     </button>
                   )}
                 </div>
@@ -115,7 +115,7 @@ export default function BudgetAllocationEditor({ url, data, prepareFor, onSave, 
             {projection?.model && <button type="button" className={buttonSecondary} onClick={() => setDraft((items) => importProduction(items, projection))}>Importer les dépenses de Production</button>}
             {!draft.length && !projection?.model && <button type="button" className={buttonSecondary} onClick={() => setDraft(SUGGESTED_BUDGET_POSTS.map((label) => initialPost(label)))}>Proposer les postes habituels</button>}
           </div>
-          {projection?.model && projection.confirmed === 0 && <p className="text-sm text-[#6b5c7b]">Les montants proposés pour l’enveloppe se basent sur les {projection.model.plannedChildren} enfants prévus en Production.</p>}
+          {projection?.model && projection.people === 0 && <p className="text-sm text-[#6b5c7b]">En attendant les inscriptions et les affectations, les montants proposés reprennent l’effectif prévu en Production.</p>}
         </fieldset>
         <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl bg-[#f7eff6] p-3 text-sm text-[#24173D]">
           <p>Enveloppe direction <strong>{formatBudgetAmount(grant)}</strong></p>

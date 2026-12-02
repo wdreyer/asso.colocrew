@@ -537,8 +537,6 @@ export default function ProductionSejours() {
             key: "accommodation",
             label: line.label || "Hébergement gîte",
             category: line.category || "Hébergement",
-            unit: "fixed",
-            quantity: 1,
             unitAmount,
           })
           : line
@@ -857,9 +855,9 @@ export default function ProductionSejours() {
       <label><span>Code séjour</span><input value={selectedPlan.stayCode || ""} placeholder="ex : ABC" onChange={(event) => updatePlan({ stayCode: event.target.value })} /></label>
       <label><span>Lieu</span><input value={selectedPlan.location || ""} placeholder="ex : Dax, Landes" onChange={(event) => updatePlan({ location: event.target.value })} /></label>
       <label>
-        <span>Prix total de l’hébergement</span>
+        <span>{!accommodationExpense || accommodationExpense.unit === "fixed" ? "Prix total de l’hébergement" : "Tarif unitaire de l’hébergement"}</span>
         <input type="number" step="0.01" min="0" placeholder="ex : 8 550" value={accommodationCost || ""} onChange={(event) => setAccommodationCost(event.target.value)} />
-        <small className="production-field-hint">Ce montant alimente automatiquement la ligne Hébergement du tableau des dépenses.</small>
+        <small className="production-field-hint">L’unité de calcul se règle dans le tableau des dépenses.</small>
       </label>
       <label>
         <span>Couleur (récap saisons)</span>
