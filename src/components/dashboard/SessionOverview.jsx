@@ -7,6 +7,7 @@ import { Badge, Card, EmptyState, Loader } from "@/src/components/espace/ui";
 import { SessionProblem, shortDate, useSessionResource } from "@/src/components/session/SessionOperationsUi";
 import { formatBudgetAmount } from "@/src/lib/sessionOperations";
 import { sessionDashboardHref } from "@/src/lib/dashboardSessions";
+import SessionTeamAssignment from "./SessionTeamAssignment";
 
 function SectionHeading({ title, Icon, href, action }) {
   return (
@@ -132,10 +133,13 @@ export default function SessionOverview({ session, tab, archived, visibleTabs, c
     <div className="space-y-3">
       <SessionProblem error={error} retry={refresh} />
       {tab === "equipe" ? (
-        <Card>
-          <SectionHeading title="Équipe affectée" Icon={FaUserFriends} href={!archived ? "/dashboard/rh/affectations?session=" + encodeURIComponent(session.id) : undefined} action="Gérer les affectations" />
-          <TeamList team={team || []} />
-        </Card>
+        <>
+          <Card>
+            <SectionHeading title="Équipe affectée" Icon={FaUserFriends} />
+            <TeamList team={team || []} />
+          </Card>
+          {!archived && <SessionTeamAssignment sessionId={session.id} team={team || []} onAssigned={refresh} canManageBudget={Boolean(link("budget"))} />}
+        </>
       ) : tab === "convoyages" ? (
         <SessionConvoys session={session} convoys={convoys || []} archived={archived} />
       ) : tab === "inscrits" ? (

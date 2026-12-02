@@ -26,28 +26,31 @@ export function sessionErrorResponse(error) {
   return sessionJson({ error: status >= 500 ? "Le service est temporairement indisponible." : error.message }, status);
 }
 
-export async function readSessionContext(db, sessionId) {
+export async function readSessionContext(db, sessionId, transaction) {
+  const read = (ref) => transaction ? transaction.get(ref) : ref.get();
   if (!/^.{1,180}__\d{4}-\d{2}-\d{2}$/.test(sessionId) || /[/\\]/.test(sessionId)) {
     throw sessionError("Session introuvable.", 404);
   }
 
   const collection = db.collection(COLLECTIONS.SEJOURS);
   const sejourId = sessionId.slice(0, -12);
-  const stay = await collection.doc(sejourId).get();
+  const stay = await read(collection.doc(sejourId));
   const session = stay.exists ? buildSessionCatalog([{ ...stay.data(), id: stay.id }]).find((item) => item.id === sessionId) : null;
   if (!session) throw sessionError("Session introuvable.", 404);
 
   const seasonRef = db.collection(COLLECTIONS.SEASONS).doc(session.season);
-  const season = await seasonRef.get();
+  const season = await read(seasonRef);
   const archived = season.data()?.status === "archived";
 
   let catalog = null;
   async function getCatalog() {
-    catalog ||= collection.select("name", "code", "stayCode", "productionSnapshot.plan.stayCode", "dates").get()
+    catalog ||= read(collection.select("name", "code", "stayCode", "productionSnapshot.plan.stayCode", "dates"))
       .then(({ docs }) => buildSessionCatalog(docs.map((entry) => ({ ...entry.data(), id: entry.id }))));
     return catalog;
   }
-  return { session, getCatalog, archived, productionPlanId: stay.get("productionPlanId") };
+  const location = stay.get("location") || stay.get("productionSnapshot.plan.location") || "";
+  const place = String(location).split(",")[0].trim();
+  return { session, getCatalog, archived, place, productionPlanId: stay.get("productionPlanId") };
 }
 
 export async function requireSessionAccess(request, sessionId, section) {

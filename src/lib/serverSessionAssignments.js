@@ -2,6 +2,11 @@
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { assignmentSession } from "@/src/lib/sessionOperations";
 
+export function isCurrentSessionContract(contract, includeArchived = false) {
+  return Boolean(contract.memberId && !contract.deleted && (includeArchived || !contract.archived)
+    && !["cancelled", "deleted", "voided"].includes(contract.status));
+}
+
 export async function sessionContractEntries(access) {
   const { db, session, getCatalog, archived } = access;
   const contracts = db.collection(COLLECTIONS.STAFF_CONTRACTS);
@@ -14,8 +19,7 @@ export async function sessionContractEntries(access) {
   const candidates = matched.docs.concat(legacy.docs.filter((entry) => !entry.data().sessionId));
   const results = await Promise.all(candidates.map(async (entry) => {
     const contract = entry.data();
-    if (!contract.memberId || contract.deleted || (!archived && contract.archived)
-        || ["cancelled", "deleted", "voided"].includes(contract.status)) return null;
+    if (!isCurrentSessionContract(contract, archived)) return null;
     const sessions = contract.sessionId ? [session] : await getCatalog();
     return assignmentSession(contract, sessions)?.id === session.id ? entry : null;
   }));
