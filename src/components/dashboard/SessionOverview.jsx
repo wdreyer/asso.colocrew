@@ -69,9 +69,9 @@ function BudgetCard({ budget, href }) {
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
           {[
             ["Enveloppe direction", budget.amountCents],
-            ["Reste disponible", budget.availableCents],
-            ["Dépenses enregistrées", budget.spentCents],
-            ["À régler par le siège", budget.officeCents],
+            ["Enveloppe siège", budget.officeCents],
+            ["Dépenses direction", budget.spentCents],
+            ["Dépenses siège", budget.officeSpentCents ?? 0],
           ].map(([label, amount]) => (
             <div key={label} className="min-w-0">
               <dt className="text-[#6b5c7b]">{label}</dt>

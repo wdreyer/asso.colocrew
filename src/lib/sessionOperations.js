@@ -6,6 +6,8 @@ export const CHILD_DOCUMENT_ACCESS = "childDocuments";
 
 export const MAX_SESSION_BUDGET_POSTS = 100;
 export const isDirectionBudgetPost = (post) => post.paidBy !== "office";
+export const budgetPostPayer = (post) => isDirectionBudgetPost(post) ? "direction" : "office";
+export const budgetPostIdentity = (post) => budgetPostPayer(post) + "/" + String(post.label).trim().toLocaleLowerCase("fr");
 
 export const SUGGESTED_BUDGET_POSTS = [
   "Activités", "Alimentation", "Pharmacie", "Transports sur place", "Matériel pédagogique", "Imprévus",
@@ -15,6 +17,7 @@ export const EXPENSE_STATUS = {
   submitted: { label: "À vérifier", tone: "warning" },
   validated: { label: "Validée", tone: "success" },
   rejected: { label: "À corriger", tone: "danger" },
+  cancelled: { label: "Annulée", tone: "neutral" },
 };
 
 export const CHILD_DOCUMENT_TYPES = [
@@ -41,7 +44,7 @@ export function formatBudgetAmount(cents) {
 export function budgetSummary(posts, expenses) {
   const planned = new Map(posts.map((post) => [post.id, { ...post, spentCents: 0, pendingCents: 0 }]));
   for (const expense of expenses) {
-    if (expense.status === "rejected") continue;
+    if (["rejected", "cancelled"].includes(expense.status)) continue;
     const post = planned.get(expense.postId);
     if (!post) continue;
     post.spentCents += expense.amountCents;

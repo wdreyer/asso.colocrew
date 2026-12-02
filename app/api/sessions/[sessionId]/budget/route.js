@@ -1,11 +1,12 @@
 
+import { randomUUID } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { requireSessionAccess, sessionError, sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { downloadSessionFile, isOperationId, readSessionForm, recordSessionFile, saveSessionFile } from "@/src/lib/serverSessionFiles";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { isSessionDirector, sessionBudgetRef, sessionBudgetDirectors, sessionBudgetProjection } from "@/src/lib/serverBudgetProjection";
 import { sessionContractEntries } from "@/src/lib/serverSessionAssignments";
-import { isDirectionBudgetPost, MAX_SESSION_BUDGET_POSTS, SESSION_BUDGET_ACCESS } from "@/src/lib/sessionOperations";
+import { budgetPostIdentity, budgetPostPayer, isDirectionBudgetPost, MAX_SESSION_BUDGET_POSTS, SESSION_BUDGET_ACCESS } from "@/src/lib/sessionOperations";
 
 function amountInCents(value, minimum = 0) {
   const text = String(value ?? "").trim().replace(",", ".");
@@ -61,8 +62,9 @@ export async function GET(request, { params }) {
       expenses: expenses.docs.map(displayExpense).filter((expense) => office || visiblePostIds.has(expense.postId))
         .sort((left, right) => right.date.localeCompare(left.date)),
       ...(office ? { projection, directors, assignmentId: saved?.assignmentId || "" } : {}),
+      scope: office ? "office" : "direction",
       canManage: office && !archived,
-      canSpend: direction && !archived,
+      canSpend: (office || direction) && !archived,
     });
   } catch (error) {
     return sessionErrorResponse(error);
@@ -77,18 +79,24 @@ export async function PATCH(request, { params }) {
     if (!office || archived) throw sessionError("Le bureau peut modifier le budget d’une session active.", 403);
     const body = await request.json().catch(() => null);
     const ref = sessionBudgetRef(db, session);
-    if (body?.action === "review") {
+    if (["review", "cancelExpense"].includes(body?.action)) {
+      const cancel = body.action === "cancelExpense";
+      const status = cancel ? "cancelled" : body.status;
       const note = typeof body.note === "string" ? body.note.trim() : "";
-      if (!isOperationId(body.id) || !["validated", "rejected"].includes(body.status) || note.length > 300 || (body.status === "rejected" && !note)) {
+      if (!isOperationId(body.id) || !["validated", "rejected", "cancelled"].includes(status)
+          || (!cancel && status === "cancelled") || note.length > 300 || (status !== "validated" && !note)) {
         throw sessionError("Vérifiez la décision et indiquez un motif si une correction est nécessaire.", 400);
       }
       const expense = ref.collection("expenses").doc(body.id);
       await db.runTransaction(async (transaction) => {
         const existing = await transaction.get(expense);
         if (!existing.exists) throw sessionError("Dépense introuvable.", 404);
-        if (existing.data().status !== "submitted") throw sessionError("Cette dépense a déjà été vérifiée. Actualisez le budget.", 409);
+        const record = existing.data();
+        if (cancel ? record.paidBy !== "office" || record.status !== "validated" : record.status !== "submitted") {
+          throw sessionError("Cette dépense ne peut plus être modifiée. Actualisez le budget.", 409);
+        }
         transaction.update(expense, {
-          status: body.status, reviewNote: note, reviewedBy: actor, reviewedAt: FieldValue.serverTimestamp(),
+          status, reviewNote: note, reviewedBy: actor, reviewedAt: FieldValue.serverTimestamp(),
         });
       });
       return sessionJson({ ok: true });
@@ -104,9 +112,8 @@ export async function PATCH(request, { params }) {
       if (post.productionKey && !/^[0-9a-f]{24}$/.test(post.productionKey)) throw sessionError("Référence de production invalide.", 400);
       return { id: post.id, label, amountCents: amountInCents(post.amount), paidBy: post.paidBy, productionKey: post.productionKey };
     });
-    if (new Set(posts.map((post) => post.id)).size !== posts.length
-        || new Set(posts.map((post) => post.label.toLocaleLowerCase("fr"))).size !== posts.length) {
-      throw sessionError("Chaque poste doit avoir un libellé distinct.", 400);
+    if (new Set(posts.map((post) => post.id)).size !== posts.length) {
+      throw sessionError("Chaque poste doit avoir une référence distincte.", 400);
     }
     if (body.assignmentId != null && (typeof body.assignmentId !== "string" || body.assignmentId.length > 180 || /[/\\]/.test(body.assignmentId))) {
       throw sessionError("Affectation de direction invalide.", 400);
@@ -121,12 +128,15 @@ export async function PATCH(request, { params }) {
         id, label, amountCents, paidBy: paidBy || previous.get(id)?.paidBy || "direction",
         ...(productionKey || previous.get(id)?.productionKey ? { productionKey: productionKey || previous.get(id).productionKey } : {}),
       }));
+      if (new Set(nextPosts.map(budgetPostIdentity)).size !== nextPosts.length) {
+        throw sessionError("Utilisez des libellés différents pour les postes d’un même payeur.", 400);
+      }
       const byId = new Map(nextPosts.map((post) => [post.id, post]));
       for (const post of previous.values()) {
         const next = byId.get(post.id);
-        if (next && (isDirectionBudgetPost(next) || !isDirectionBudgetPost(post))) continue;
+        if (next && budgetPostPayer(next) === budgetPostPayer(post)) continue;
         const usage = await transaction.get(ref.collection("expenses").where("postId", "==", post.id).limit(1));
-        if (!usage.empty) throw sessionError("Le poste « " + post.label + " » contient des dépenses de la direction. Conservez-le dans son enveloppe.", 409);
+        if (!usage.empty) throw sessionError("Le poste « " + post.label + " » contient des dépenses. Conservez son payeur.", 409);
       }
       const assignmentId = body.assignmentId ?? current?.assignmentId ?? "";
       if (assignmentId && body.assignmentId != null) {
@@ -146,35 +156,65 @@ export async function PATCH(request, { params }) {
 export async function POST(request, { params }) {
   try {
     const { sessionId } = await params;
-    const { db, session, direction, archived, actor } = await requireSessionAccess(request, sessionId, SESSION_BUDGET_ACCESS);
-    if (!direction || archived) throw sessionError("La direction de la session peut saisir les dépenses.", 403);
+    const { db, session, office, direction, archived, actor } = await requireSessionAccess(request, sessionId, SESSION_BUDGET_ACCESS);
+    if ((!office && !direction) || archived) throw sessionError("Le siège et la direction peuvent saisir les dépenses d’une session active.", 403);
+    const payer = office ? "office" : "direction";
     const form = await readSessionForm(request);
     const id = form.get("id");
     const postId = form.get("postId");
+    const newPostLabel = String(form.get("newPostLabel") || "").trim();
     const label = String(form.get("label") || "").trim();
     const date = String(form.get("date") || "");
     const parsedDate = new Date(date + "T12:00:00Z");
-    if (!isOperationId(id) || !isOperationId(postId) || !label || label.length > 140
+    const choosingPost = isOperationId(postId) && !newPostLabel;
+    const creatingPost = office && !postId && newPostLabel && newPostLabel.length <= 80;
+    if (!isOperationId(id) || (!choosingPost && !creatingPost) || label.length > 140
         || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsedDate.getTime()) || !parsedDate.toISOString().startsWith(date)) {
-      throw sessionError("Renseignez le poste, le libellé et la date de la dépense.", 400);
+      throw sessionError("Renseignez le poste et la date de la dépense.", 400);
     }
     const amountCents = amountInCents(form.get("amount"), 1);
     const ref = sessionBudgetRef(db, session);
     const entry = ref.collection("expenses").doc(id);
-    if ((await entry.get()).exists) return sessionJson({ ok: true });
-    const file = await saveSessionFile(form.get("file"), "session-budget-receipts/" + session.id);
-    await recordSessionFile(entry, file, () => db.runTransaction(async (transaction) => {
+    const retry = (existing) => {
+      if (existing.get("authorUid") !== actor.uid || (existing.get("paidBy") || "direction") !== payer) {
+        throw sessionError("Cette référence a déjà été utilisée. Ouvrez une nouvelle saisie.", 409);
+      }
+    };
+    const previous = await entry.get();
+    if (previous.exists) {
+      retry(previous);
+      return sessionJson({ ok: true });
+    }
+
+    const receipt = form.get("file");
+    const hasReceipt = typeof receipt === "string" ? Boolean(receipt) : Boolean(receipt?.size);
+    const file = !office || hasReceipt ? await saveSessionFile(receipt, "session-budget-receipts/" + session.id) : null;
+    const commit = () => db.runTransaction(async (transaction) => {
       const [budget, existing] = await transaction.getAll(ref, entry);
-      if (existing.exists) return false;
-      if (!budget.data()?.posts?.some((post) => post.id === postId && isDirectionBudgetPost(post))) {
-        throw sessionError("Ce poste n’est plus disponible. Actualisez le budget.", 409);
+      if (existing.exists) {
+        retry(existing);
+        return false;
+      }
+      const saved = budget.data();
+      const posts = saved?.posts || [];
+      let post = choosingPost
+        ? posts.find((item) => item.id === postId && budgetPostPayer(item) === payer)
+        : posts.find((item) => budgetPostIdentity(item) === budgetPostIdentity({ label: newPostLabel, paidBy: payer }));
+      if (!post) {
+        if (!creatingPost) throw sessionError("Ce poste n’est plus disponible. Actualisez le budget.", 409);
+        if (posts.length >= MAX_SESSION_BUDGET_POSTS) throw sessionError("Ce budget a déjà atteint la limite de 100 postes.", 409);
+        post = { id: randomUUID(), label: newPostLabel, paidBy: payer, amountCents: 0 };
+        transaction.set(ref, { posts: [...posts, post], revision: (saved?.revision || 0) + 1, updatedBy: actor, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       }
       transaction.create(entry, {
-        postId, label, date, amountCents, ...file, author: actor.name, authorUid: actor.uid,
-        status: "submitted", createdAt: FieldValue.serverTimestamp(),
+        postId: post.id, paidBy: payer, label: label || post.label, date, amountCents, ...file,
+        author: actor.name, authorUid: actor.uid, status: office ? "validated" : "submitted",
+        createdAt: FieldValue.serverTimestamp(),
       });
       return true;
-    }));
+    });
+    if (file) await recordSessionFile(entry, file, commit);
+    else await commit();
     return sessionJson({ ok: true }, 201);
   } catch (error) {
     return sessionErrorResponse(error);

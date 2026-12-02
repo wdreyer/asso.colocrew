@@ -56,12 +56,14 @@ async function budgetFor(access) {
     ref.collection("expenses").select("amountCents", "postId", "status").get(),
   ]);
   const posts = budget.data()?.posts || [];
-  const direction = posts.filter(isDirectionBudgetPost);
-  const totals = budgetSummary(direction, expenses.docs.map((entry) => entry.data())).total;
+  const records = expenses.docs.map((entry) => entry.data());
+  const direction = budgetSummary(posts.filter(isDirectionBudgetPost), records).total;
+  const office = budgetSummary(posts.filter((post) => !isDirectionBudgetPost(post)), records).total;
   return {
-    ...totals,
+    ...direction,
     configured: posts.length > 0,
-    officeCents: posts.filter((post) => !isDirectionBudgetPost(post)).reduce((sum, post) => sum + post.amountCents, 0),
+    officeCents: office.amountCents,
+    officeSpentCents: office.spentCents,
   };
 }
 
