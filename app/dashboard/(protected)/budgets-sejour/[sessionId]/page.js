@@ -1,7 +1,8 @@
 
 import SessionOperationsPage from "@/src/components/dashboard/SessionOperationsPage";
 
-export default async function BudgetSessionPage({ params }) {
+export default async function BudgetSessionPage({ params, searchParams }) {
   const { sessionId } = await params;
-  return <SessionOperationsPage sessionId={sessionId} view="budget" />;
+  const { repartir, direction } = await searchParams;
+  return <SessionOperationsPage sessionId={sessionId} view="budget" initialEdit={repartir === "1"} prepareFor={typeof direction === "string" ? direction : ""} />;
 }

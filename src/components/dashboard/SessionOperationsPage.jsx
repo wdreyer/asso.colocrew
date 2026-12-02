@@ -9,7 +9,7 @@ import { CHILD_DOCUMENT_ACCESS, SESSION_BUDGET_ACCESS } from "@/src/lib/sessionO
 import { canOpenDashboardPath } from "@/src/lib/dashboardAccess";
 import { useAuth } from "@/src/contexts/AuthContext";
 
-export default function SessionOperationsPage({ sessionId, view }) {
+export default function SessionOperationsPage({ sessionId, view, initialEdit, prepareFor }) {
   const catalog = useSessionCatalog();
   const { isAdmin, sections } = useAuth();
   const session = catalog.byId.get(sessionId);
@@ -34,7 +34,7 @@ export default function SessionOperationsPage({ sessionId, view }) {
         <h1>{title}</h1>
         <p>{session.sejourName} · {session.label}</p>
       </header>
-      {budget ? <SessionBudget key={endpoint} url={endpoint} /> : <SessionChildDocuments key={endpoint} url={endpoint} />}
+      {budget ? <SessionBudget key={endpoint + "/" + (prepareFor || "")} url={endpoint} initialEdit={initialEdit} prepareFor={prepareFor} /> : <SessionChildDocuments key={endpoint} url={endpoint} />}
     </div>
   );
 }

@@ -59,13 +59,11 @@ export async function bookingBelongsToSession(booking, { session, getCatalog }) 
 export async function sessionFamilyBookings(access) {
   const { db, session, office } = access;
   const reservations = db.collection(COLLECTIONS.RESERVATIONS);
-  const bySession = [
-    ["sejour.sessionId", session.id],
-    ["sejour.startDate", session.startDate],
-    ["sejourStartDate", session.startDate],
-  ];
-  const snapshots = await Promise.all(bySession.map(([field, value]) => reservations.where(field, "==", value)
-    .select("sejour", "sejourStartDate", "sejourName", "minor.children", "child", "participant", "status", "archived", "numeroDeReservation").get()));
+  const dateQuery = (field) => reservations.where(field, ">=", session.startDate).where(field, "<=", session.startDate + "\uf8ff");
+  const queries = [reservations.where("sejour.sessionId", "==", session.id), dateQuery("sejour.startDate"), dateQuery("sejourStartDate")];
+  const snapshots = await Promise.all(queries.map((query) => query
+    .select("sejour", "sejourStartDate", "sejourName", "minor.children", "minor.numberOfChildren", "payment.childCount",
+      "child", "participant", "status", "archived", "numeroDeReservation").get()));
   const unique = new Map(snapshots.flatMap((snapshot) => snapshot.docs.map((entry) => [entry.id, entry])));
   const entries = await Promise.all([...unique.values()].map(async (entry) => {
     const booking = entry.data();

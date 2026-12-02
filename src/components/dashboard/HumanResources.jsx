@@ -19,6 +19,7 @@ import { useAuth } from "@/src/contexts/AuthContext";
 import { DEFAULT_SALARY_GRID, REFERENCE_DAYS, computeSalary, ensureSalaryGridSeeded, splitPaidLeaveIncluded } from "@/src/lib/salaryGrid";
 import StaffDocumentsPanel, { MemberDocuments } from "@/src/components/dashboard/StaffDocumentsPanel";
 import { AccessForm } from "@/src/components/dashboard/DashboardAccess";
+import { SESSION_BUDGET_ACCESS, sessionBudgetHref } from "@/src/lib/sessionOperations";
 import { dashboardFetch } from "@/src/lib/dashboardFetch";
 import RhNav from "@/src/components/dashboard/rh/RhNav";
 import { STAFF_DOCUMENT_TYPES, documentsByType } from "@/src/lib/staffDocuments";
@@ -352,7 +353,7 @@ function AccountSummary({ account }) {
   );
 }
 
-function TeamView({ members, contracts, documents, accounts, sessions, season, isAdmin, canDayPlans, initialSession = "", sessionOnly = false, onOpen, onNewContract, onBatchContracts }) {
+function TeamView({ members, contracts, documents, accounts, sessions, season, isAdmin, canDayPlans, canManageBudget, initialSession = "", sessionOnly = false, onOpen, onNewContract, onBatchContracts }) {
   const [filter, setFilter] = useState(contracts.length ? "season" : "all");
   const [sessionId, setSessionId] = useState(initialSession);
   const session = sessions.find((entry) => entry.id === sessionId) || null;
@@ -491,6 +492,7 @@ function TeamView({ members, contracts, documents, accounts, sessions, season, i
             <button type="button" className="dash-btn dash-btn-primary" onClick={() => onNewContract(null, session)}>+ Contrat sur cette session</button>
             <button type="button" className="dash-btn" disabled={!sessionGroup.contracts.length} onClick={() => onBatchContracts(sessionGroup)}>PDF groupé recto-verso</button>
             {canDayPlans && <Link className="dash-btn" href={`/dashboard/deroules/${encodeURIComponent(session.id)}`}>Déroulé</Link>}
+            {canManageBudget && <Link className="dash-btn" href={sessionBudgetHref(session.id, { edit: true })}>Répartir le budget</Link>}
           </div>
         </div>
       )}
@@ -1677,8 +1679,9 @@ function emptyContractForm(member, contract, initialSession = null) {
   };
 }
 
-function ContractFormModal({ isOpen, member, contract, initialSession, members, gridRows, sessions, sessionsById, sejoursById, onClose, onSaved }) {
+function ContractFormModal({ isOpen, member, contract, initialSession, members, gridRows, sessions, sessionsById, sejoursById, canManageBudget, onClose, onSaved }) {
   const { showToast } = useToast();
+  const router = useRouter();
   const isEdit = !!contract;
   const posteRows = useMemo(() => gridRows.filter((r) => !r.isPrime).sort((a, b) => a.order - b.order), [gridRows]);
   const primeUnit = useMemo(() => gridRows.find((r) => r.isPrime), [gridRows]);
@@ -1739,7 +1742,7 @@ function ContractFormModal({ isOpen, member, contract, initialSession, members, 
     setForm((p) => ({ ...p, convoyagePrime: checked, netSalary: net, grossSalary: gross }));
   };
 
-  const save = async () => {
+  const save = async (openBudget = false) => {
     const gridRow = posteRows.find((r) => r.id === form.roleKey);
     if (!gridRow) { showToast("Choisissez un poste.", "error"); return; }
     if (addingMember && !form.newFirstName.trim() && !form.newLastName.trim()) {
@@ -1837,6 +1840,7 @@ function ContractFormModal({ isOpen, member, contract, initialSession, members, 
       showToast(isEdit ? "Contrat mis à jour." : "Contrat créé.", "success");
       onSaved({ id: savedId, ...payload }, createdMember, directionRole ? memberId : "");
       onClose();
+      if (openBudget && directionRole && session) router.push(sessionBudgetHref(session.id, { assignmentId: savedId }));
     } catch (err) {
       showToast(`Erreur : ${err.message || err}`, "error");
     } finally {
@@ -1969,9 +1973,14 @@ function ContractFormModal({ isOpen, member, contract, initialSession, members, 
 
         <div className="hr-edit-actions">
           <button type="button" className="hr-btn-cancel" onClick={onClose} disabled={saving}>Annuler</button>
-          <button type="button" className="hr-btn-save" onClick={save} disabled={saving}>
+          <button type="button" className="hr-btn-save" onClick={() => save()} disabled={saving}>
             {saving ? "Enregistrement…" : isEdit ? "Enregistrer" : "Créer le contrat"}
           </button>
+          {canManageBudget && form.sessionId && ["ds", "dsa"].includes(form.roleKey) && (
+            <button type="button" className="hr-btn-save" onClick={() => save(true)} disabled={saving}>
+              {isEdit ? "Enregistrer et répartir le budget" : "Affecter et répartir le budget"}
+            </button>
+          )}
         </div>
       </div>
     </Modal>
@@ -2929,6 +2938,7 @@ export default function HumanResources({ view = "overview", memberId = "", start
             season={season}
             isAdmin={isAdmin}
             canDayPlans={isAdmin || sections.includes("dayPlans")}
+            canManageBudget={isAdmin || sections.includes(SESSION_BUDGET_ACCESS)}
             initialSession={initialSession}
             onOpen={openMemberFile}
             onNewContract={openNewContract}
@@ -3011,6 +3021,7 @@ export default function HumanResources({ view = "overview", memberId = "", start
         sessionsById={catalog.byId}
         sejoursById={sejoursById}
         onClose={closeContractModal}
+        canManageBudget={isAdmin || sections.includes(SESSION_BUDGET_ACCESS)}
         onSaved={handleContractSaved}
       />
 

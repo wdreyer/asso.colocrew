@@ -76,7 +76,7 @@ export async function requireSessionAccess(request, sessionId, section) {
   }
 
   return {
-    db, session, getCatalog, archived, office: office && !portal, direction,
+    db, session, getCatalog, archived, office: office && !portal, direction, productionPlanId: stay.get("productionPlanId"),
     actor: { uid: user.uid, name: [staff?.firstName, staff?.lastName].filter(Boolean).join(" ") || user.name || user.email || "Bureau" },
   };
 }

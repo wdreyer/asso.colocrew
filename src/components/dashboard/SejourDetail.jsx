@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, updateDoc } from "firebase/firestore";
 import { useRouter } from "next/navigation";
+import StayBudgetOverview from "@/src/components/dashboard/StayBudgetOverview";
+import { useAuth } from "@/src/contexts/AuthContext";
+import { SESSION_BUDGET_ACCESS } from "@/src/lib/sessionOperations";
 import PhotoPicker from "@/src/components/dashboard/ui/PhotoPicker";
 import { useToast } from "@/src/contexts/ToastContext";
 import { db } from "@/src/lib/firebase";
@@ -202,6 +205,7 @@ export default function SejourDetail({ sejourId }) {
   const router = useRouter();
   const { showToast } = useToast();
   const isNew = sejourId === "new";
+  const { isAdmin, sections } = useAuth();
 
   const [form, setForm] = useState(EMPTY);
   const [loading, setLoading] = useState(!isNew);
@@ -443,6 +447,8 @@ export default function SejourDetail({ sejourId }) {
           </button>
         </div>
       </div>
+
+      {!isNew && (isAdmin || sections.includes(SESSION_BUDGET_ACCESS)) && <StayBudgetOverview key={sejourId} sejourId={sejourId} />}
 
       {/* ── Accordion sections ── */}
       <div className="dash-accordion">

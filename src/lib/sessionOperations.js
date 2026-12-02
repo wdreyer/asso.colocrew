@@ -4,6 +4,15 @@ import { seasonOfDate } from "./seasonDate";
 export const SESSION_BUDGET_ACCESS = "sessionBudget";
 export const CHILD_DOCUMENT_ACCESS = "childDocuments";
 
+export const MAX_SESSION_BUDGET_POSTS = 100;
+export const isDirectionBudgetPost = (post) => post.paidBy !== "office";
+
+export function sessionBudgetHref(sessionId, { edit = false, assignmentId = "" } = {}) {
+  const path = "/dashboard/budgets-sejour/" + encodeURIComponent(sessionId);
+  if (!edit && !assignmentId) return path;
+  return path + "?repartir=1" + (assignmentId ? "&direction=" + encodeURIComponent(assignmentId) : "");
+}
+
 export const SUGGESTED_BUDGET_POSTS = [
   "Activités", "Alimentation", "Pharmacie", "Transports sur place", "Matériel pédagogique", "Imprévus",
 ];

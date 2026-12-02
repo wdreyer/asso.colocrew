@@ -3,60 +3,11 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Badge, buttonPrimary, buttonSecondary, Card, EmptyState, inputClass, labelClass, Loader, SectionTitle } from "@/src/components/espace/ui";
-import { budgetSummary, EXPENSE_STATUS, formatBudgetAmount, SUGGESTED_BUDGET_POSTS } from "@/src/lib/sessionOperations";
+import { budgetSummary, EXPENSE_STATUS, formatBudgetAmount, isDirectionBudgetPost } from "@/src/lib/sessionOperations";
+import BudgetAllocationEditor from "./BudgetAllocationEditor";
+import BudgetProjection from "./BudgetProjection";
 import { fetchSessionResource, updateSessionResource } from "@/src/lib/sessionOperationsClient";
 import { PrivateDownload, ReviewActions, SessionFileInput, SessionProblem, shortDate, useSessionResource, validateSessionFile } from "./SessionOperationsUi";
-
-function initialPost(label = "") {
-  return { id: crypto.randomUUID(), label, amount: "" };
-}
-
-function BudgetEditor({ url, posts, revision, onSave, onCancel }) {
-  const [draft, setDraft] = useState(() => posts.map((post) => ({ ...post, amount: String(post.amountCents / 100) })));
-  const [state, setState] = useState({ busy: false, error: "" });
-  const updatePost = (id, patch) => setDraft((previous) => previous.map((post) => post.id === id ? { ...post, ...patch } : post));
-  const save = async (event) => {
-    event.preventDefault();
-    setState({ busy: true, error: "" });
-    try {
-      await updateSessionResource(url, { action: "budget", revision, posts: draft });
-      onSave();
-    } catch (error) {
-      setState({ busy: false, error: error.message });
-    }
-  };
-  return (
-    <Card>
-      <h2 className="mb-4 text-lg font-bold text-[#24173D]">Enveloppes par poste</h2>
-      <form className="space-y-4" onSubmit={save}>
-        <fieldset disabled={state.busy} className="space-y-3">
-          {draft.map((post) => (
-            <div key={post.id} className="grid items-end gap-2 rounded-xl border border-[#ece3f3] p-3 sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_auto] sm:border-0 sm:p-0">
-              <label>
-                <span className={labelClass}>Libellé du poste</span>
-                <input value={post.label} onChange={(event) => updatePost(post.id, { label: event.target.value })} maxLength={80} required className={inputClass} />
-              </label>
-              <label>
-                <span className={labelClass}>Enveloppe (€)</span>
-                <input value={post.amount} onChange={(event) => updatePost(post.id, { amount: event.target.value })} inputMode="decimal" maxLength={9} required className={inputClass} />
-              </label>
-              <button type="button" className={buttonSecondary} aria-label={"Retirer " + (post.label || "ce poste")} onClick={() => setDraft((items) => items.filter((item) => item.id !== post.id))}>Retirer</button>
-            </div>
-          ))}
-          <div className="flex flex-wrap gap-2">
-            {draft.length < 30 && <button type="button" className={buttonSecondary} onClick={() => setDraft((items) => [...items, initialPost()])}>Ajouter un poste</button>}
-            {!draft.length && <button type="button" className={buttonSecondary} onClick={() => setDraft(SUGGESTED_BUDGET_POSTS.map(initialPost))}>Proposer les postes habituels</button>}
-          </div>
-        </fieldset>
-        <SessionProblem error={state.error} />
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={state.busy} className={buttonPrimary}>{state.busy ? "Enregistrement…" : "Enregistrer les enveloppes"}</button>
-          <button type="button" disabled={state.busy} onClick={onCancel} className={buttonSecondary}>Annuler</button>
-        </div>
-      </form>
-    </Card>
-  );
-}
 
 function ExpenseForm({ url, posts, onSave, onCancel }) {
   const operationId = useRef("");
@@ -111,12 +62,13 @@ function ExpenseForm({ url, posts, onSave, onCancel }) {
   );
 }
 
-export default function SessionBudget({ url }) {
-  const { data, error, refresh } = useSessionResource(url);
-  const [form, setForm] = useState("");
+export default function SessionBudget({ url, initialEdit = false, prepareFor = "" }) {
+  const { data, error, refresh } = useSessionResource(url, url.endsWith("espace=bureau") ? 60000 : 0);
+  const [form, setForm] = useState(initialEdit ? "budget" : "");
   const [filter, setFilter] = useState("");
   const [notice, setNotice] = useState("");
-  const summary = useMemo(() => data ? budgetSummary(data.posts, data.expenses) : null, [data]);
+  const directionPosts = useMemo(() => data?.posts.filter(isDirectionBudgetPost) || [], [data]);
+  const summary = useMemo(() => data ? budgetSummary(directionPosts, data.expenses) : null, [directionPosts, data]);
   const finish = (text) => {
     setForm("");
     setNotice(text);
@@ -125,13 +77,19 @@ export default function SessionBudget({ url }) {
   if (!data) return error ? <SessionProblem error={error} retry={refresh} /> : <Loader label="Chargement du budget…" />;
 
   const canEdit = data.canManage && !form;
-  const canAdd = data.canSpend && data.posts.length > 0 && !form;
+  const canAdd = data.canSpend && directionPosts.length > 0 && !form;
   const expenses = data.expenses.filter((item) => !filter || item.postId === filter);
   const { total, lines } = summary;
+  const officePosts = data.posts.filter((post) => !isDirectionBudgetPost(post));
+  const assigned = data.directors?.find((person) => person.id === data.assignmentId);
   return (
     <div className="space-y-4 text-[#24173D]">
       <SessionProblem error={error} retry={refresh} />
       {notice && <p role="status" className="rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-800">{notice}</p>}
+      {data.projection && <BudgetProjection projection={data.projection} />}
+      <SectionTitle action={canEdit && <button type="button" className={buttonPrimary} onClick={() => setForm("budget")}>Répartir le budget</button>}>Budget confié à la direction</SectionTitle>
+      {assigned && <p className="text-sm text-[#6b5c7b]">Direction référente · {assigned.name}</p>}
+      {form === "budget" && data.canManage && <BudgetAllocationEditor url={url} data={data} prepareFor={prepareFor} onSave={() => finish("Répartition enregistrée.")} onCancel={() => setForm("")} />}
       <div className="grid gap-3 sm:grid-cols-3">
         {[
           ["Budget accordé", total.amountCents],
@@ -144,9 +102,8 @@ export default function SessionBudget({ url }) {
           </Card>
         ))}
       </div>
-      <SectionTitle action={canEdit && <button type="button" className={buttonPrimary} onClick={() => setForm("budget")}>Modifier les enveloppes</button>}>Budget par poste</SectionTitle>
-      {form === "budget" && <BudgetEditor url={url} posts={data.posts} revision={data.revision} onSave={() => finish("Enveloppes enregistrées.")} onCancel={() => setForm("")} />}
-      {!lines.length ? <EmptyState title="Aucun poste budgétaire">Les postes apparaîtront dès que le bureau aura défini les enveloppes.</EmptyState> : (
+      {lines.length > 0 && <h3 className="font-bold">Enveloppes par poste</h3>}
+      {!lines.length ? <EmptyState title="Aucun poste confié à la direction">Les postes apparaîtront quand le bureau aura validé la répartition.</EmptyState> : (
         <Card>
           <div className="divide-y divide-[#ece3f3] sm:hidden">
             {lines.map((post) => (
@@ -179,14 +136,25 @@ export default function SessionBudget({ url }) {
           {total.pendingCents > 0 && <p className="mt-3 px-2 text-sm text-[#6b5c7b]">Dont {formatBudgetAmount(total.pendingCents)} de dépenses à vérifier.</p>}
         </Card>
       )}
+      {officePosts.length > 0 && (
+        <Card>
+          <div className="flex flex-wrap justify-between gap-2">
+            <h3 className="font-bold">À régler par le siège</h3>
+            <strong>{formatBudgetAmount(officePosts.reduce((sum, post) => sum + post.amountCents, 0))}</strong>
+          </div>
+          <ul className="mt-2 divide-y divide-[#ece3f3]">
+            {officePosts.map((post) => <li key={post.id} className="flex justify-between gap-2 py-2 text-sm"><span>{post.label}</span><span>{formatBudgetAmount(post.amountCents)}</span></li>)}
+          </ul>
+        </Card>
+      )}
       <SectionTitle action={canAdd && <button type="button" className={buttonPrimary} onClick={() => setForm("expense")}>Ajouter une dépense</button>}>Dépenses</SectionTitle>
-      {form === "expense" && <ExpenseForm url={url} posts={data.posts} onSave={() => finish("Dépense et justificatif enregistrés.")} onCancel={() => setForm("")} />}
+      {form === "expense" && <ExpenseForm url={url} posts={directionPosts} onSave={() => finish("Dépense et justificatif enregistrés.")} onCancel={() => setForm("")} />}
       {data.expenses.length > 0 && (
         <label className="block max-w-xs">
           <span className={labelClass}>Filtrer par poste</span>
           <select className={inputClass} value={filter} onChange={(event) => setFilter(event.target.value)}>
             <option value="">Tous les postes</option>
-            {data.posts.map((post) => <option key={post.id} value={post.id}>{post.label}</option>)}
+            {directionPosts.map((post) => <option key={post.id} value={post.id}>{post.label}</option>)}
           </select>
         </label>
       )}

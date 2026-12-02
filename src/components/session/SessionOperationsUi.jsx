@@ -37,18 +37,25 @@ export function SessionFileInput({ label, id }) {
   );
 }
 
-export function useSessionResource(url) {
+export function useSessionResource(url, interval = 0) {
   const [version, setVersion] = useState(0);
   const [state, setState] = useState({ data: null, error: "" });
   useEffect(() => {
     const controller = new AbortController();
-    fetchSessionResource(url, { signal: controller.signal }).then((data) => {
+    const load = () => fetchSessionResource(url, { signal: controller.signal }).then((data) => {
       if (!controller.signal.aborted) setState({ data, error: "" });
     }).catch((error) => {
       if (!controller.signal.aborted) setState((previous) => ({ ...previous, error: error.message }));
     });
-    return () => controller.abort();
-  }, [url, version]);
+    load();
+    const timer = interval ? setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, interval) : null;
+    return () => {
+      controller.abort();
+      if (timer) clearInterval(timer);
+    };
+  }, [url, version, interval]);
   return { ...state, refresh: () => setVersion((previous) => previous + 1) };
 }
 

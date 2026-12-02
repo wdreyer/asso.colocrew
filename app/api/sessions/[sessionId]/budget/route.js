@@ -2,7 +2,9 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { requireSessionAccess, sessionError, sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { downloadSessionFile, isOperationId, readSessionForm, recordSessionFile, saveSessionFile } from "@/src/lib/serverSessionFiles";
-import { SESSION_BUDGET_ACCESS } from "@/src/lib/sessionOperations";
+import { COLLECTIONS } from "@/src/lib/firebaseCollections";
+import { isSessionDirector, sessionBudgetDirectors, sessionBudgetProjection } from "@/src/lib/serverBudgetProjection";
+import { isDirectionBudgetPost, MAX_SESSION_BUDGET_POSTS, SESSION_BUDGET_ACCESS } from "@/src/lib/sessionOperations";
 
 function budgetRef(db, session) {
   return db.collection("session_budgets").doc(session.id);
@@ -24,22 +26,43 @@ function displayExpense(entry) {
 export async function GET(request, { params }) {
   try {
     const { sessionId } = await params;
-    const { db, session, office, direction, archived } = await requireSessionAccess(request, sessionId, SESSION_BUDGET_ACCESS);
+    const access = await requireSessionAccess(request, sessionId, SESSION_BUDGET_ACCESS);
+    const { db, session, office, direction, archived } = access;
+    const query = new URL(request.url).searchParams;
+    if (query.get("vue") === "projection") {
+      if (!office) throw sessionError("Prévisionnel réservé au bureau.", 403);
+      return sessionJson(await sessionBudgetProjection(access));
+    }
+
     const ref = budgetRef(db, session);
-    const receiptId = new URL(request.url).searchParams.get("justificatif");
+    const receiptId = query.get("justificatif");
     if (receiptId !== null) {
       if (!isOperationId(receiptId)) throw sessionError("Justificatif introuvable.", 404);
       const entry = await ref.collection("expenses").doc(receiptId).get();
+      if (!office && entry.exists) {
+        const posts = (await ref.get()).data()?.posts || [];
+        if (!posts.some((post) => post.id === entry.data().postId && isDirectionBudgetPost(post))) {
+          throw sessionError("Justificatif introuvable.", 404);
+        }
+      }
       return await downloadSessionFile(entry.data());
     }
-    const [budget, expenses] = await Promise.all([
+
+    const [budget, expenses, projection, directors] = await Promise.all([
       ref.get(),
       ref.collection("expenses").orderBy("createdAt", "desc").get(),
+      office ? sessionBudgetProjection(access) : null,
+      office && !archived ? sessionBudgetDirectors(access) : [],
     ]);
+    const saved = budget.data();
+    const posts = (saved?.posts || []).filter((post) => office || isDirectionBudgetPost(post));
+    const visiblePostIds = new Set(posts.map((post) => post.id));
     return sessionJson({
-      posts: budget.data()?.posts || [],
-      revision: budget.data()?.revision || 0,
-      expenses: expenses.docs.map(displayExpense).sort((left, right) => right.date.localeCompare(left.date)),
+      posts,
+      revision: saved?.revision || 0,
+      expenses: expenses.docs.map(displayExpense).filter((expense) => office || visiblePostIds.has(expense.postId))
+        .sort((left, right) => right.date.localeCompare(left.date)),
+      ...(office ? { projection, directors, assignmentId: saved?.assignmentId || "" } : {}),
       canManage: office && !archived,
       canSpend: direction && !archived,
     });
@@ -51,7 +74,8 @@ export async function GET(request, { params }) {
 export async function PATCH(request, { params }) {
   try {
     const { sessionId } = await params;
-    const { db, session, office, archived, actor } = await requireSessionAccess(request, sessionId, SESSION_BUDGET_ACCESS);
+    const access = await requireSessionAccess(request, sessionId, SESSION_BUDGET_ACCESS);
+    const { db, session, office, archived, actor } = access;
     if (!office || archived) throw sessionError("Le bureau peut modifier le budget d’une session active.", 403);
     const body = await request.json().catch(() => null);
     const ref = budgetRef(db, session);
@@ -72,29 +96,48 @@ export async function PATCH(request, { params }) {
       return sessionJson({ ok: true });
     }
 
-    if (body?.action !== "budget" || !Array.isArray(body.posts) || body.posts.length > 30 || !Number.isInteger(body.revision)) {
-      throw sessionError("Le budget est incomplet ou contient plus de 30 postes.", 400);
+    if (body?.action !== "budget" || !Array.isArray(body.posts) || body.posts.length > MAX_SESSION_BUDGET_POSTS || !Number.isInteger(body.revision)) {
+      throw sessionError("Le budget est incomplet ou contient plus de 100 postes.", 400);
     }
     const posts = body.posts.map((post) => {
       const label = typeof post?.label === "string" ? post.label.trim() : "";
       if (!isOperationId(post?.id) || !label || label.length > 80) throw sessionError("Renseignez le libellé de chaque poste.", 400);
-      return { id: post.id, label, amountCents: amountInCents(post.amount) };
+      if (post.paidBy != null && !["office", "direction"].includes(post.paidBy)) throw sessionError("Choisissez qui règle chaque poste.", 400);
+      if (post.productionKey && !/^[0-9a-f]{24}$/.test(post.productionKey)) throw sessionError("Référence de production invalide.", 400);
+      return { id: post.id, label, amountCents: amountInCents(post.amount), paidBy: post.paidBy, productionKey: post.productionKey };
     });
     if (new Set(posts.map((post) => post.id)).size !== posts.length
         || new Set(posts.map((post) => post.label.toLocaleLowerCase("fr"))).size !== posts.length) {
       throw sessionError("Chaque poste doit avoir un libellé distinct.", 400);
+    }
+    if (body.assignmentId != null && (typeof body.assignmentId !== "string" || body.assignmentId.length > 180 || /[/\\]/.test(body.assignmentId))) {
+      throw sessionError("Affectation de direction invalide.", 400);
     }
     await db.runTransaction(async (transaction) => {
       const current = (await transaction.get(ref)).data();
       if ((current?.revision || 0) !== body.revision) {
         throw sessionError("Ce budget a été modifié. Actualisez la page avant d’enregistrer votre version.", 409);
       }
-      const ids = new Set(posts.map((post) => post.id));
-      for (const removed of (current?.posts || []).filter((post) => !ids.has(post.id))) {
-        const usage = await transaction.get(ref.collection("expenses").where("postId", "==", removed.id).limit(1));
-        if (!usage.empty) throw sessionError("Le poste « " + removed.label + " » contient des dépenses et doit rester dans le budget.", 409);
+      const previous = new Map((current?.posts || []).map((post) => [post.id, post]));
+      const nextPosts = posts.map(({ id, label, amountCents, paidBy, productionKey }) => ({
+        id, label, amountCents, paidBy: paidBy || previous.get(id)?.paidBy || "direction",
+        ...(productionKey || previous.get(id)?.productionKey ? { productionKey: productionKey || previous.get(id).productionKey } : {}),
+      }));
+      const byId = new Map(nextPosts.map((post) => [post.id, post]));
+      for (const post of previous.values()) {
+        const next = byId.get(post.id);
+        if (next && (isDirectionBudgetPost(next) || !isDirectionBudgetPost(post))) continue;
+        const usage = await transaction.get(ref.collection("expenses").where("postId", "==", post.id).limit(1));
+        if (!usage.empty) throw sessionError("Le poste « " + post.label + " » contient des dépenses de la direction. Conservez-le dans son enveloppe.", 409);
       }
-      transaction.set(ref, { posts, revision: body.revision + 1, updatedBy: actor, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      const assignmentId = body.assignmentId ?? current?.assignmentId ?? "";
+      if (assignmentId && body.assignmentId != null) {
+        const assignment = await transaction.get(db.collection(COLLECTIONS.STAFF_CONTRACTS).doc(assignmentId));
+        if (!assignment.exists || !(await isSessionDirector(assignment.data(), access))) {
+          throw sessionError("Cette personne ne dirige plus la session. Choisissez une affectation à jour.", 409);
+        }
+      }
+      transaction.set(ref, { posts: nextPosts, assignmentId, revision: body.revision + 1, updatedBy: actor, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     });
     return sessionJson({ ok: true });
   } catch (error) {
@@ -125,7 +168,7 @@ export async function POST(request, { params }) {
     await recordSessionFile(entry, file, () => db.runTransaction(async (transaction) => {
       const [budget, existing] = await transaction.getAll(ref, entry);
       if (existing.exists) return false;
-      if (!budget.data()?.posts?.some((post) => post.id === postId)) {
+      if (!budget.data()?.posts?.some((post) => post.id === postId && isDirectionBudgetPost(post))) {
         throw sessionError("Ce poste n’est plus disponible. Actualisez le budget.", 409);
       }
       transaction.create(entry, {
