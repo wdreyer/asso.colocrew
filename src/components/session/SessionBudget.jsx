@@ -226,19 +226,27 @@ export default function SessionBudget({ url, initialEdit = false, prepareFor = "
     document.getElementById("budget-expense-journal")?.scrollIntoView({ block: "nearest" });
   }
 
+  const addExpense = canAdd && !form && (
+    <button type="button" className={buttonPrimary + (office ? "" : " w-full sm:w-auto")} onClick={() => openForm("expense")}>
+      <FaPlus aria-hidden="true" className="size-3" /> Ajouter une dépense
+    </button>
+  );
+
   return (
     <div className="min-w-0 space-y-4 text-[#24173D]">
       <SessionProblem error={error} retry={refresh} />
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#301c46] px-4 py-4 text-white sm:px-5">
-        <div>
-          <h2 className="flex items-center gap-2 text-xl font-bold"><FaWallet aria-hidden="true" className="size-4 text-[#efbfd7]" />Budget du séjour</h2>
-          {assigned && <p className="mt-1 text-sm text-[#e9daee]">Direction référente · {assigned.name}</p>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {data.canManage && <button type="button" className={buttonSecondary} disabled={Boolean(form)} onClick={() => openForm("budget")}>Répartir le budget</button>}
-          {canAdd && <button type="button" className={buttonPrimary} disabled={Boolean(form)} onClick={() => openForm("expense")}><FaPlus aria-hidden="true" className="size-3" /> Ajouter une dépense</button>}
-        </div>
-      </header>
+      {office ? (
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#301c46] px-4 py-4 text-white sm:px-5">
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-bold"><FaWallet aria-hidden="true" className="size-4 text-[#efbfd7]" />Budget du séjour</h2>
+            {assigned && <p className="mt-1 text-sm text-[#e9daee]">Direction référente · {assigned.name}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {data.canManage && !form && <button type="button" className={buttonSecondary} onClick={() => openForm("budget")}>Répartir le budget</button>}
+            {addExpense}
+          </div>
+        </header>
+      ) : addExpense && <div className="flex justify-end">{addExpense}</div>}
       {notice && <p role="status" className="rounded-xl bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-800">{notice}</p>}
       {form?.type === "expense" && canAdd && (
         <BudgetExpenseEntry key={form.postId} url={url} posts={ownPosts} initialPost={form.postId} office={office} suggested={suggested}
