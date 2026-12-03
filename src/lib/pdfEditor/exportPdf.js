@@ -5,10 +5,25 @@ import { PDFDocument, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { layoutBlock } from "./layout";
 
-export async function exportPdf({ bytes, pages, blocks, registry, samples }) {
+export async function exportPdf(options) {
+  try {
+    return await writePdf(options, false);
+  } catch (problem) {
+    // Une police refuse de s'intégrer : on refait l'export avec les polices standard équivalentes.
+    console.warn("Export avec les polices d'origine impossible, nouvel essai avec les polices standard", problem);
+    try {
+      return await writePdf(options, true);
+    } catch {
+      throw problem;
+    }
+  }
+}
+
+async function writePdf({ bytes, pages, blocks, registry, samples }, standardOnly) {
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
   doc.registerFontkit(fontkit);
   const embedded = new Map();
+  const fontFor = (key) => (standardOnly && !registry.get(key)?.standardFont ? registry.standardFallback(key) : key);
   async function embed(key) {
     if (!embedded.has(key)) {
       const entry = registry.get(key);
@@ -41,11 +56,13 @@ export async function exportPdf({ bytes, pages, blocks, registry, samples }) {
     }
     for (const { block, layout } of items) {
       if (!layout.lines.length) continue;
-      const font = await embed(layout.fontKey);
+      const fontKey = fontFor(layout.fontKey);
+      const font = await embed(fontKey);
       const [r, g, b] = layout.color;
       for (const line of layout.lines) {
         for (const run of line.runs) {
-          page.drawText(run.text, { x: left + run.x, y: top - line.base, size: block.size, font, color: rgb(r, g, b) });
+          const text = fontKey === layout.fontKey ? run.text : registry.sanitize(fontKey, run.text);
+          page.drawText(text, { x: left + run.x, y: top - line.base, size: block.size, font, color: rgb(r, g, b) });
         }
       }
     }

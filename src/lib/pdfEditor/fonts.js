@@ -86,7 +86,20 @@ export class FontRegistry {
     return full;
   }
 
+  // pdf-lib ne lit vraiment la police qu'à l'enregistrement : certaines polices extraites des PDF
+  // passent la mesure puis font échouer l'export. On fait donc un vrai export d'essai, isolé.
+  async #probe(bytes) {
+    const trial = await PDFDocument.create();
+    trial.registerFontkit(fontkit);
+    const font = await trial.embedFont(bytes, { subset: false });
+    const chars = font.getCharacterSet().filter((code) => code > 32 && code !== 0xad).slice(0, 400);
+    const text = String.fromCodePoint(...chars).replace(/\s/g, "") + " A";
+    trial.addPage().drawText(text, { font, size: 10 });
+    await trial.save();
+  }
+
   async #addBytes(entry, bytes) {
+    await this.#probe(bytes);
     const pdfFont = await this.scratch.embedFont(bytes, { subset: false });
     let fk = null;
     try { fk = fontkit.create(bytes); } catch { /* les encres seront estimées */ }

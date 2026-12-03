@@ -5,7 +5,7 @@ import { PDFDocument } from "pdf-lib";
 import {
   FaDownload, FaEraser, FaEye, FaFileUpload, FaFont, FaMousePointer, FaRedo, FaSearchMinus, FaSearchPlus, FaUndo,
 } from "react-icons/fa";
-import { extractDocument, openPdf } from "@/src/lib/pdfEditor/extract";
+import { buildBlocks, extractDocument, openPdf } from "@/src/lib/pdfEditor/extract";
 import { FontRegistry } from "@/src/lib/pdfEditor/fonts";
 import { exportPdf } from "@/src/lib/pdfEditor/exportPdf";
 import {
@@ -82,6 +82,7 @@ export default function PdfEditor() {
   const [tool, setTool] = useState("select");
   const [zoom, setZoom] = useState(1.25);
   const [showBlocks, setShowBlocks] = useState(true);
+  const [grouping, setGrouping] = useState("lines");
   const [showOriginal, setShowOriginal] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -124,7 +125,7 @@ export default function PdfEditor() {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const pdf = await openPdf(bytes);
-      const extracted = await extractDocument(pdf, (progress) => setLoading({ label: "Analyse des pages…", progress }));
+      const extracted = await extractDocument(pdf, (progress) => setLoading({ label: "Analyse des pages…", progress }), grouping);
       setLoading({ label: "Préparation des polices…", progress: 1 });
       const nextRegistry = new FontRegistry(() => setFontsVersion((version) => version + 1));
       await nextRegistry.init();
@@ -138,7 +139,7 @@ export default function PdfEditor() {
       doc?.pdf.destroy();
       registryRef.current = nextRegistry;
       groupsRef.current = [];
-      setDoc({ name: file.name, bytes, pdf, pages: extracted.pages, rotated: extracted.rotated, encrypted });
+      setDoc({ name: file.name, bytes, pdf, pages: extracted.pages, lines: extracted.lines, rotated: extracted.rotated, encrypted });
       dispatch({ type: "reset", blocks: extracted.blocks });
       setSamples({});
       setSelection([]);
@@ -152,6 +153,18 @@ export default function PdfEditor() {
     } finally {
       setLoading(null);
     }
+  }
+
+  // Découpage du texte : une ligne par bloc, ou des paragraphes regroupés.
+  function changeGrouping(mode) {
+    if (mode === grouping) return;
+    if (doc && dirty && !window.confirm("Changer le découpage annule les modifications en cours. Continuer ?")) return;
+    setGrouping(mode);
+    if (!doc) return;
+    groupsRef.current = [];
+    dispatch({ type: "reset", blocks: doc.lines.flatMap((lines, index) => buildBlocks(index, lines, mode)) });
+    setSamples({});
+    setSelection([]);
   }
 
   const apply = useCallback((fn, key) => dispatch({ type: "apply", fn, key }), []);
@@ -342,6 +355,15 @@ export default function PdfEditor() {
             <span className="w-11 text-center text-xs tabular-nums text-slate-600">{Math.round(zoom * 100)} %</span>
             <ToolButton onClick={() => changeZoom(1)} title="Zoomer"><FaSearchPlus /></ToolButton>
             <span className="mx-2 h-5 w-px bg-slate-300" />
+            <select
+              value={grouping}
+              onChange={(event) => changeGrouping(event.target.value)}
+              className="mr-3 rounded border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-700"
+              title="Découpage du texte en blocs"
+            >
+              <option value="lines">Ligne par ligne</option>
+              <option value="paragraphs">Par paragraphes</option>
+            </select>
             <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-700">
               <input type="checkbox" checked={showBlocks} onChange={(event) => setShowBlocks(event.target.checked)} />
               Afficher les blocs

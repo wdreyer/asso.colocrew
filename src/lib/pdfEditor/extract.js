@@ -54,7 +54,7 @@ function toSegments(items, view) {
 }
 
 // Regroupe les segments ayant la même ligne de base, puis coupe aux grands écarts (colonnes).
-function buildLines(segments) {
+function buildLines(segments, monoFonts = new Set()) {
   const sorted = [...segments].sort((s1, s2) => s1.base - s2.base || s1.x - s2.x);
   const rows = [];
   for (const segment of sorted) {
@@ -77,7 +77,10 @@ function buildLines(segments) {
       const gap = current ? segment.x - current.x1 : 0;
       const size = Math.max(segment.size, current?.size || 0);
       // Au-delà de 0,45 em entre deux morceaux, on considère qu'il s'agit de colonnes (tableaux, listes).
-      const columnBreak = gap > size * 0.45 && !(gap < size * 1.2 && bridged(row, current.x1, segment.x));
+      // En chasse fixe (Courier…), une espace vaut 0,6 em : on tolère jusqu'à deux espaces et demie.
+      const mono = current && monoFonts.has(segment.fontName) && monoFonts.has(current.segs[current.segs.length - 1].fontName);
+      const limit = mono ? Math.max(size * 0.45, charWidth(current.segs[current.segs.length - 1], size) * 2.6) : size * 0.45;
+      const columnBreak = gap > limit && !(gap < size * 1.2 && bridged(row, current.x1, segment.x));
       if (!current || columnBreak || gap < -size * 0.5) {
         current = { text: segment.str, x0: segment.x, x1: segment.x + segment.w, base: segment.base, size: segment.size, segs: [segment] };
         lines.push(current);
@@ -102,8 +105,17 @@ function buildLines(segments) {
   return lines.filter((line) => line.text);
 }
 
+function charWidth(segment, size) {
+  const count = [...segment.str].length;
+  return count && segment.w > 0 ? segment.w / count : size * 0.6;
+}
+
 // Empile les lignes en paragraphes : même police, même taille, interligne régulier, colonnes qui se chevauchent.
-function buildBlocks(pageIndex, lines) {
+export function buildBlocks(pageIndex, lines, mode = "lines") {
+  // Mode « lignes » : chaque ligne est un bloc indépendant (adresses, formulaires, tableaux).
+  if (mode === "lines") {
+    return [...lines].sort((l1, l2) => l1.base - l2.base || l1.x0 - l2.x0).map((line) => makeTextBlock(pageIndex, [line]));
+  }
   const sorted = [...lines].sort((l1, l2) => l1.base - l2.base || l1.x0 - l2.x0);
   const groups = [];
   for (const line of sorted) {
@@ -136,8 +148,9 @@ function buildBlocks(pageIndex, lines) {
 }
 
 // Lit toutes les pages : dimensions, blocs de texte et polices utilisées.
-export async function extractDocument(pdf, onProgress = () => {}) {
+export async function extractDocument(pdf, onProgress = () => {}, mode = "lines") {
   const pages = [];
+  const lines = [];
   const blocks = [];
   const fonts = new Map();
   let rotatedTotal = 0;
@@ -158,8 +171,13 @@ export async function extractDocument(pdf, onProgress = () => {}) {
       const info = fonts.get(segment.fontName);
       if (info.samples.length < 60) info.samples.push({ str: segment.str, width: segment.w, size: segment.size });
     }
-    blocks.push(...buildBlocks(index, buildLines(segments)));
+    const monoFonts = new Set([...fonts.entries()]
+      .filter(([name, info]) => info.font?.isMonospace || /courier|mono|consol|typewriter|ocr/i.test(info.font?.name || name))
+      .map(([name]) => name));
+    const pageLines = buildLines(segments, monoFonts);
+    lines.push(pageLines);
+    blocks.push(...buildBlocks(index, pageLines, mode));
     onProgress((index + 1) / pdf.numPages);
   }
-  return { pages, blocks, fonts, rotated: rotatedTotal };
+  return { pages, blocks, lines, fonts, rotated: rotatedTotal };
 }
