@@ -8,6 +8,8 @@ import {
 import { buildBlocks, extractDocument, openPdf } from "@/src/lib/pdfEditor/extract";
 import { FontRegistry } from "@/src/lib/pdfEditor/fonts";
 import { exportPdf } from "@/src/lib/pdfEditor/exportPdf";
+import { dashboardFetch } from "@/src/lib/dashboardFetch";
+import ReplacePanel from "./ReplacePanel";
 import {
   canRestructure, isModified, makeEraseBlock, makeNewTextBlock, mergeBlocks, revertBlock, splitIntoLines, splitIntoSegments,
 } from "@/src/lib/pdfEditor/blocks";
@@ -83,6 +85,7 @@ export default function PdfEditor() {
   const [zoom, setZoom] = useState(1.25);
   const [showBlocks, setShowBlocks] = useState(true);
   const [grouping, setGrouping] = useState("lines");
+  const [assistant, setAssistant] = useState({ find: "", replace: "", caseSensitive: false, wholeWord: false, prompt: "", result: null });
   const [showOriginal, setShowOriginal] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -141,6 +144,7 @@ export default function PdfEditor() {
       groupsRef.current = [];
       setDoc({ name: file.name, bytes, pdf, pages: extracted.pages, lines: extracted.lines, rotated: extracted.rotated, encrypted });
       dispatch({ type: "reset", blocks: extracted.blocks });
+      setAssistant((current) => ({ ...current, result: null }));
       setSamples({});
       setSelection([]);
       setTool("select");
@@ -163,6 +167,7 @@ export default function PdfEditor() {
     if (!doc) return;
     groupsRef.current = [];
     dispatch({ type: "reset", blocks: doc.lines.flatMap((lines, index) => buildBlocks(index, lines, mode)) });
+    setAssistant((current) => ({ ...current, result: null }));
     setSamples({});
     setSelection([]);
   }
@@ -171,6 +176,28 @@ export default function PdfEditor() {
   const patchBlocks = useCallback((ids, changes, key) => {
     apply((list) => list.map((block) => (ids.includes(block.id) ? { ...block, ...changes } : block)), key);
   }, [apply]);
+  // Plusieurs textes modifiés d'un coup (remplacement, IA) : une seule étape d'annulation.
+  const setTexts = useCallback((texts) => {
+    apply((list) => list.map((block) => (Object.hasOwn(texts, block.id) ? { ...block, text: texts[block.id] } : block)));
+  }, [apply]);
+  const fetchAi = useCallback(async (payload) => {
+    try {
+      return await dashboardFetch("/api/editpdf/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      throw new Error("L'IA est réservée aux comptes ColoCrew : connectez-vous d'abord au dashboard (/dashboard), puis revenez ici.");
+    }
+  }, []);
+  // Sélectionne un bloc et le fait apparaître à l'écran (depuis la liste des modifications).
+  const revealBlock = useCallback((ids) => {
+    setSelection(ids);
+    requestAnimationFrame(() => {
+      document.querySelector('[data-block-id="' + ids[0] + '"]')?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  }, []);
   const onSamples = useCallback((found) => setSamples((current) => ({ ...current, ...found })), []);
   const onSelect = useCallback((ids) => setSelection(ids), []);
   const onEditText = useCallback((id) => {
@@ -468,6 +495,16 @@ export default function PdfEditor() {
                 onPatch={patchBlocks}
                 actions={actions}
                 fontsVersion={fontsVersion}
+                tools={(
+                  <ReplacePanel
+                    blocks={blocks}
+                    state={assistant}
+                    setState={setAssistant}
+                    onSetTexts={setTexts}
+                    onSelect={revealBlock}
+                    fetchAi={fetchAi}
+                  />
+                )}
               />
             </aside>
           </>

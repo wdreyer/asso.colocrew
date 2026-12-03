@@ -328,7 +328,7 @@ function EraseBlockPanel({ block, onPatch, actions }) {
   );
 }
 
-function DocumentPanel({ doc, blocks, registry }) {
+function DocumentPanel({ doc, blocks, registry, tools }) {
   const fonts = registry.list().filter((entry) => entry.source === "pdf");
   const modified = blocks.filter(isModified).length;
   return (
@@ -339,6 +339,7 @@ function DocumentPanel({ doc, blocks, registry }) {
           {doc.pages.length} page{doc.pages.length > 1 ? "s" : ""} · {modified} modification{modified > 1 ? "s" : ""}
         </p>
       </Section>
+      {tools}
       {(doc.encrypted || doc.rotated > 0) && (
         <Section>
           {doc.encrypted && <Notice tone="red">Ce PDF est protégé : l&apos;export peut être refusé ou illisible.</Notice>}
@@ -380,8 +381,8 @@ function DocumentPanel({ doc, blocks, registry }) {
   );
 }
 
-export default function Inspector({ doc, blocks, selected, registry, samples, textRef, onPatch, actions }) {
-  if (!selected.length) return <DocumentPanel doc={doc} blocks={blocks} registry={registry} />;
+export default function Inspector({ doc, blocks, selected, registry, samples, textRef, onPatch, actions, tools }) {
+  if (!selected.length) return <DocumentPanel doc={doc} blocks={blocks} registry={registry} tools={tools} />;
   if (selected.length > 1) {
     const mergeable = selected.every(canRestructure) && new Set(selected.map((block) => block.page)).size === 1;
     return (

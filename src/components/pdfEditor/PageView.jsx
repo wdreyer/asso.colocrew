@@ -227,6 +227,7 @@ function PageView({
           return (
             <div
               key={block.id}
+              data-block-id={block.id}
               className={"absolute rounded-[1px] " + boxClass(block, selected, showBlocks)}
               style={{
                 left: box.x * zoom - 1, top: box.y * zoom - 1,
