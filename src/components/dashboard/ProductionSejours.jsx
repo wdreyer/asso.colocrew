@@ -1519,7 +1519,7 @@ export default function ProductionSejours() {
                   {creatingStay ? "Enregistrement…" : selectedPlan.linkedStayId ? "Synchroniser la fiche" : "Créer une fiche brouillon"}
                 </button>
                 <button type="button" className="dash-btn" disabled={creatingStay} onClick={() => setLifecycle({
-                  action: "publish", name: selectedPlan.name, stay: linkedStay, dates: sessions, linked: true,
+                  action: "publish", name: selectedPlan.name, stay: linkedStay, dates: sessions, linked: true, canRemoveProduction: true,
                 })}>{selectedPlan.linkedStayId && stayVisibility(linkedStay) === "online" ? "Options de mise en ligne" : "Mettre en ligne"}</button>
               </div>
             </div>

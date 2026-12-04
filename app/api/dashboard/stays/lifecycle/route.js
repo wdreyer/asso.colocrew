@@ -91,7 +91,7 @@ export async function PATCH(request) {
 
         const ref = linked || newRef;
         const current = linkedSnapshot?.data();
-        const plan = normalizeProductionPlan({ ...body.plan, linkedStayId: ref.id, removedFromProduction: false });
+        const plan = normalizeProductionPlan({ ...body.plan, linkedStayId: ref.id, removedFromProduction: online && removeProduction === true });
         const dates = publicationDates(plan, current);
         const status = current ? stayVisibility(current) : "draft";
         if (online || status === "online" || status === "offline") assertPublishable(dates, online);
@@ -143,7 +143,7 @@ export async function PATCH(request) {
         : status === "draft" || !stay.dates?.some(isDatedStaySession) ? "draft" : "offline";
       if (next === "online") assertPublishable(stay.dates, true);
       if (action === "offline" && status === "archived") throw sessionError("Restaurez d’abord cette fiche.", 409);
-      if (action === "archive" && removeProduction === true) {
+      if (["archive", "publish"].includes(action) && removeProduction === true) {
         const production = (await transaction.get(reportRef)).data()?.production || {};
         const plans = Array.isArray(production.plans) ? production.plans : [];
         const matches = (plan) => plan.linkedStayId === stayId || (plan.id === stay.productionPlanId && !plan.linkedStayId);

@@ -40,14 +40,14 @@ export default function StayLifecycleDialog({ request, onClose, onConfirm }) {
         <dl className="grid gap-2 rounded-xl bg-[#f7f1f8] p-3 text-sm text-[#24173D]">
           {!planOnly && <div><dt className="font-bold">Site et réservations</dt><dd>{archive ? "Retiré du site et fermé aux nouvelles réservations." : "Visible sur le site pour les sessions à venir."}</dd></div>}
           {!planOnly && <div><dt className="font-bold">Opérationnel et pédagogie</dt><dd>{archive ? "Retiré de la liste des séjours à préparer." : office ? "Les sessions datées rejoignent l’espace opérationnel." : "Préparation opérationnelle désactivée pour ce séjour."}</dd></div>}
-          {(planOnly || linked) && <div><dt className="font-bold">Production</dt><dd>{publish ? "La fiche reste liée à son modèle de Production." : planOnly || removePlan ? "Retiré de la liste et du calendrier de Production." : "Le plan reste dans Production."}</dd></div>}
+          {(planOnly || linked) && <div><dt className="font-bold">Production</dt><dd>{planOnly || removePlan ? "Retiré de la liste et du calendrier de Production." : publish ? "La fiche reste liée à son modèle de Production." : "Le plan reste dans Production."}</dd></div>}
           {planOnly && linked && <div><dt className="font-bold">Fiche séjour</dt><dd>{archiveStay ? "Archivée et retirée des listes actives." : "Conserve son état actuel sur le site et dans l’espace opérationnel."}</dd></div>}
         </dl>
         {publish && <label className="flex items-start gap-2 text-sm font-bold text-[#24173D]">
           <input type="checkbox" className="mt-1 accent-[#B8336A]" checked={office} disabled={state.busy} onChange={(event) => setOffice(event.target.checked)} />
           Activer la préparation dans Opérationnel et pédagogie
         </label>}
-        {archive && linked && canRemoveProduction && <label className="flex items-start gap-2 text-sm font-bold text-[#24173D]">
+        {(archive || publish) && linked && canRemoveProduction && <label className="flex items-start gap-2 text-sm font-bold text-[#24173D]">
           <input type="checkbox" className="mt-1 accent-[#B8336A]" checked={removePlan} disabled={state.busy} onChange={(event) => setRemovePlan(event.target.checked)} />
           Retirer aussi le plan de Production
         </label>}
