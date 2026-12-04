@@ -1,4 +1,5 @@
 import { seasonOfDate } from './seasonDate';
+import { isDatedStaySession, stayInOperations } from "./stayLifecycle";
 
 /**
  * A session is one entry of `sejours/{id}.dates`. It has no Firestore document of its own: its
@@ -59,15 +60,17 @@ export function buildSessionCatalog(sejours) {
   const sessions = [];
   (sejours || []).forEach((sejour) => {
     const code = sejourCode(sejour);
+    const operational = stayInOperations(sejour);
     (Array.isArray(sejour.dates) ? sejour.dates : []).forEach((date) => {
       const startDate = String(date?.startDate || "").slice(0, 10);
       const endDate = String(date?.endDate || "").slice(0, 10);
-      if (!startDate) return;
+      if (!isDatedStaySession(date)) return;
       sessions.push({
         id: sessionIdFor(sejour.id, startDate),
         sejourId: sejour.id,
         sejourName: sejour.name || "Séjour",
         sejourCode: code,
+        operational,
         season: seasonOfDate(startDate),
         startDate,
         endDate,

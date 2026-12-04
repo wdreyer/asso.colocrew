@@ -26,7 +26,7 @@ export default function DashboardSessionHub({ sessionId, tab, initialEdit, prepa
   if (catalog.loading || seasonsLoading) return <Loader label="Chargement du séjour…" />;
   if (!session) return <EmptyState title="Séjour introuvable"><Link href={SESSION_DASHBOARD_PATH} className="font-bold underline">Revenir aux séjours</Link></EmptyState>;
 
-  const archived = archivedSeasons.has(session.season);
+  const archived = !session.operational || archivedSeasons.has(session.season);
   const status = operationalSessionStatus(session, todayIso(), archived);
   const stay = catalog.sejours.find((entry) => entry.id === session.sejourId);
   const location = typeof stay?.location === "string" ? stay.location : "";

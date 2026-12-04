@@ -24,7 +24,7 @@ import { formatAgesLabel, formatSessionsLabel, usePublicSejours } from "@/src/li
 import { formatHolidayZones, sessionHolidayZones, sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 import HolidayZoneChips from "../components/sejour/HolidayZoneChips";
 import { ageLabel } from "@/src/lib/ages";
-import { fetchSessionFill, isPublicBookableSession, isSessionFull, isSessionLimited, publicBookableSessions, publicSessionId, sejourIdCandidates } from "@/src/lib/availability";
+import { isHiddenSejour, fetchSessionFill, isPublicBookableSession, isSessionFull, isSessionLimited, publicBookableSessions, publicSessionId, sejourIdCandidates } from "@/src/lib/availability";
 
 
 
@@ -664,7 +664,7 @@ function ReservationForm({
       }
       if (slug) {
         const data = snap.data();
-        const bookableDates = publicBookableSessions(slug, data.dates || []);
+        const bookableDates = isHiddenSejour(data) ? [] : publicBookableSessions(slug, data.dates || []);
         const requestedSession = bookableDates.find((dateEntry) => (
           String(dateEntry.startDate || "").slice(0, 10) === String(urlStartDate || "").slice(0, 10)
           && String(dateEntry.endDate || "").slice(0, 10) === String(urlEndDate || "").slice(0, 10)

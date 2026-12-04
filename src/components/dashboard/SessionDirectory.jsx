@@ -17,7 +17,7 @@ export default function DashboardSessionDirectory({ title, description, href }) 
     return [...keys].filter(Boolean).sort();
   }, [activeSeason, seasons, catalog.sessions]);
 
-  const sessions = catalog.sessions.filter((session) => session.season === selectedSeason);
+  const sessions = catalog.sessions.filter((session) => session.operational && session.season === selectedSeason);
 
   return (
     <div className="dash-page">

@@ -579,7 +579,7 @@ function SessionDayPlans({ sessionId, readOnly, team }) {
       </div>
     );
   }
-  return <DayPlansBoard key={sessionId} config={config} readOnly={readOnly} team={team} />;
+  return <DayPlansBoard key={sessionId} config={config} readOnly={readOnly || !session.operational} team={team} />;
 }
 
 function teamMember(entry) {

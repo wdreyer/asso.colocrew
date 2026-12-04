@@ -3,14 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   collection,
-  deleteDoc,
-  deleteField,
-  doc,
+
   getDocs,
   orderBy,
   query,
-  serverTimestamp,
-  updateDoc,
+
 } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import Badge from "@/src/components/dashboard/ui/Badge";
@@ -18,23 +15,12 @@ import { useToast } from "@/src/contexts/ToastContext";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { formatPriceRange, resolveSejourPriceRange } from "@/src/lib/pricing";
-
-function getVisibility(item) {
-  const status = String(item?.status || "").toLowerCase();
-  if (item?.archived === true || status === "archived") return "archived";
-  if (
-    item?.isOnline === false ||
-    status === "offline" ||
-    status === "draft" ||
-    status === "hidden"
-  ) {
-    return "offline";
-  }
-  return "online";
-}
+import { useAuth } from "@/src/contexts/AuthContext";
+import { isDatedStaySession, stayVisibility as getVisibility } from "@/src/lib/stayLifecycle";
+import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 
 function firstDate(item) {
-  const dates = item?.dates || [];
+  const dates = (Array.isArray(item?.dates) ? item.dates : []).filter(isDatedStaySession);
   if (!dates.length) return null;
   const sorted = [...dates].sort((a, b) =>
     String(a.startDate).localeCompare(String(b.startDate)),
@@ -50,6 +36,7 @@ function firstDate(item) {
 
 function visibilityBadge(visibility) {
   if (visibility === "online") return { label: "En ligne", variant: "success" };
+  if (visibility === "draft") return { label: "Brouillon", variant: "neutral" };
   if (visibility === "offline") return { label: "Hors ligne", variant: "warning" };
   return { label: "Archivé", variant: "neutral" };
 }
@@ -68,6 +55,9 @@ export default function Sejours() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [lifecycle, setLifecycle] = useState(null);
+  const { isAdmin, sections } = useAuth();
+  const canRemoveProduction = isAdmin || sections.includes("production");
 
   const load = async () => {
     setLoading(true);
@@ -87,85 +77,20 @@ export default function Sejours() {
     load();
   }, []);
 
-  const onDelete = async (e, item) => {
-    e.stopPropagation();
-    if (!window.confirm(`Supprimer "${item.name}" ?`)) return;
-    try {
-      await deleteDoc(doc(db, COLLECTIONS.SEJOURS, item.id));
-      setItems((prev) => prev.filter((x) => x.id !== item.id));
-      showToast("Séjour supprimé", "success");
-    } catch {
-      showToast("Erreur de suppression", "error");
-    }
+  const change = async (item, action, options = {}) => {
+    await changeStayLifecycle({ action, stayId: item.id, ...options });
+    setLifecycle(null);
+    await load();
+    showToast({ publish: "Séjour mis en ligne", archive: "Séjour archivé", restore: "Fiche restaurée", offline: "Séjour mis hors ligne" }[action], "success");
   };
 
-  const onArchive = async (e, item) => {
-    e.stopPropagation();
-    try {
-      await updateDoc(doc(db, COLLECTIONS.SEJOURS, item.id), {
-        archived: true,
-        status: "archived",
-        isOnline: false,
-        archivedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      setItems((prev) =>
-        prev.map((row) =>
-          row.id === item.id
-            ? { ...row, archived: true, status: "archived", isOnline: false }
-            : row,
-        ),
-      );
-      showToast("Séjour archivé", "success");
-    } catch {
-      showToast("Erreur d’archivage", "error");
+  const actionFor = (event, item, action) => {
+    event.stopPropagation();
+    if (action === "publish" || action === "archive") {
+      setLifecycle({ action, stay: item, name: item.name, linked: Boolean(item.productionPlanId || item.productionSnapshot?.plan?.id), canRemoveProduction });
+      return;
     }
-  };
-
-  const onRestore = async (e, item) => {
-    e.stopPropagation();
-    try {
-      await updateDoc(doc(db, COLLECTIONS.SEJOURS, item.id), {
-        archived: false,
-        status: "online",
-        isOnline: true,
-        archivedAt: deleteField(),
-        updatedAt: serverTimestamp(),
-      });
-      setItems((prev) =>
-        prev.map((row) =>
-          row.id === item.id
-            ? { ...row, archived: false, status: "online", isOnline: true }
-            : row,
-        ),
-      );
-      showToast("Séjour remis en ligne", "success");
-    } catch {
-      showToast("Erreur de restauration", "error");
-    }
-  };
-
-  const onSetOffline = async (e, item) => {
-    e.stopPropagation();
-    try {
-      await updateDoc(doc(db, COLLECTIONS.SEJOURS, item.id), {
-        archived: false,
-        status: "offline",
-        isOnline: false,
-        archivedAt: deleteField(),
-        updatedAt: serverTimestamp(),
-      });
-      setItems((prev) =>
-        prev.map((row) =>
-          row.id === item.id
-            ? { ...row, archived: false, status: "offline", isOnline: false }
-            : row,
-        ),
-      );
-      showToast("Séjour mis hors ligne", "success");
-    } catch {
-      showToast("Erreur de mise hors ligne", "error");
-    }
+    change(item, action).catch((error) => showToast(error.message, "error"));
   };
 
   const filtered = useMemo(() => {
@@ -180,6 +105,7 @@ export default function Sejours() {
 
   const online = filtered.filter((x) => getVisibility(x) === "online");
   const offline = filtered.filter((x) => getVisibility(x) === "offline");
+  const drafts = filtered.filter((x) => getVisibility(x) === "draft");
   const archived = filtered.filter((x) => getVisibility(x) === "archived");
 
   const SejourGrid = ({ title, list, emptyMsg }) => (
@@ -260,39 +186,16 @@ export default function Sejours() {
                   >
                     Éditer
                   </button>
-                  {visibility !== "archived" ? (
-                    <button
-                      type="button"
-                      className="dash-btn"
-                      onClick={(e) => onArchive(e, sejour)}
-                    >
-                      Archiver
-                    </button>
+                  {visibility === "archived" ? (
+                    <button type="button" className="dash-btn" onClick={(event) => actionFor(event, sejour, "restore")}>Restaurer la fiche</button>
                   ) : (
-                    <button
-                      type="button"
-                      className="dash-btn"
-                      onClick={(e) => onRestore(e, sejour)}
-                    >
-                      Remettre en ligne
-                    </button>
+                    <>
+                      <button type="button" className="dash-btn" onClick={(event) => actionFor(event, sejour, visibility === "online" ? "offline" : "publish")}>
+                        {visibility === "online" ? "Hors ligne" : "Mettre en ligne"}
+                      </button>
+                      <button type="button" className="dash-btn" onClick={(event) => actionFor(event, sejour, "archive")}>Archiver</button>
+                    </>
                   )}
-                  {visibility === "online" ? (
-                    <button
-                      type="button"
-                      className="dash-btn"
-                      onClick={(e) => onSetOffline(e, sejour)}
-                    >
-                      Hors ligne
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="dash-btn dash-btn-danger"
-                    onClick={(e) => onDelete(e, sejour)}
-                  >
-                    Suppr.
-                  </button>
                 </div>
               </article>
             );
@@ -304,10 +207,11 @@ export default function Sejours() {
 
   return (
     <div className="dash-page">
+      {lifecycle && <StayLifecycleDialog request={lifecycle} onClose={() => setLifecycle(null)} onConfirm={(options) => change(lifecycle.stay, lifecycle.action, options)} />}
       <header className="dash-page-header dash-page-header-row">
         <div>
           <h1>Séjours en vente</h1>
-          <p>Gère les fiches publiques qui alimentent les réservations et les simulations de production.</p>
+          <p>Prépare les brouillons et gère la mise en ligne des séjours.</p>
         </div>
         <div className="dash-row-actions">
           <button type="button" className="dash-btn" onClick={load}>
@@ -318,7 +222,7 @@ export default function Sejours() {
             className="dash-btn dash-btn-primary"
             onClick={() => router.push("/dashboard/sejours/new")}
           >
-            + Nouveau séjour en vente
+            + Nouveau brouillon
           </button>
         </div>
       </header>
@@ -353,6 +257,11 @@ export default function Sejours() {
         </div>
       ) : (
         <>
+          <SejourGrid
+            title="Brouillons"
+            list={drafts}
+            emptyMsg="Aucun brouillon."
+          />
           <SejourGrid
             title="Séjours en ligne"
             list={online}

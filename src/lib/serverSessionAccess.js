@@ -40,11 +40,11 @@ export async function readSessionContext(db, sessionId, transaction) {
 
   const seasonRef = db.collection(COLLECTIONS.SEASONS).doc(session.season);
   const season = await read(seasonRef);
-  const archived = season.data()?.status === "archived";
+  const archived = !session.operational || season.data()?.status === "archived";
 
   let catalog = null;
   async function getCatalog() {
-    catalog ||= read(collection.select("name", "code", "stayCode", "productionSnapshot.plan.stayCode", "dates"))
+    catalog ||= read(collection.select("name", "code", "stayCode", "productionSnapshot.plan.stayCode", "dates", "status", "archived", "isOnline", "operationsEnabled"))
       .then(({ docs }) => buildSessionCatalog(docs.map((entry) => ({ ...entry.data(), id: entry.id }))));
     return catalog;
   }

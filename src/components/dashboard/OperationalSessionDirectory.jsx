@@ -14,11 +14,11 @@ export default function OperationalSessionDirectory({ initialSeason }) {
   const { activeSeason, archivedSeasons, seasons, loading: seasonsLoading } = useSeasons();
   const catalog = useSessionCatalog();
   const [pickedSeason, setPickedSeason] = useState(initialSeason);
-  const options = [...new Set([activeSeason, ...seasons.map((item) => item.id), ...catalog.sessions.map((session) => session.season)])]
+  const options = [...new Set([activeSeason, ...seasons.map((item) => item.id), ...catalog.sessions.filter((session) => session.operational).map((session) => session.season)])]
     .filter(Boolean).sort((a, b) => b.localeCompare(a));
   const season = options.includes(pickedSeason) ? pickedSeason : activeSeason;
   const today = todayIso();
-  const sessions = catalog.sessions.filter((session) => session.season === season).sort((a, b) => {
+  const sessions = catalog.sessions.filter((session) => session.operational && session.season === season).sort((a, b) => {
     const pastA = (a.endDate || a.startDate) < today;
     const pastB = (b.endDate || b.startDate) < today;
     return Number(pastA) - Number(pastB) || (pastA ? b.startDate.localeCompare(a.startDate) : a.startDate.localeCompare(b.startDate));

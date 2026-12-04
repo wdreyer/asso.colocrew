@@ -2,7 +2,7 @@ import { sendReservationReceivedEmail } from "@/src/lib/reservationReceivedEmail
 import { adminBucket, adminDb } from "@/src/lib/serverFirebase";
 import { NextResponse } from "next/server";
 
-import { isHiddenSejour, isPublicBookableSession, sejourIdCandidates } from "@/src/lib/availability";
+import { isHiddenSejour, isPublicBookableSession, sejourIdCandidates, upcomingSessions } from "@/src/lib/availability";
 import {
   computeSessionOccupancy,
   legacyWeekOf,
@@ -59,9 +59,9 @@ export async function GET(request) {
         break;
       }
     }
-    if (!sejourData) return NextResponse.json({ sessions: [] }, { status: 404 });
+    if (!sejourData || isHiddenSejour(sejourData)) return NextResponse.json({ sessions: [] }, { status: 404 });
     const occupancy = await sejourOccupancy(sejourId);
-    const sessions = (sejourData.dates || []).map((entry) => {
+    const sessions = upcomingSessions(sejourData.dates).map((entry) => {
       const startDate = String(entry.startDate || "").slice(0, 10);
       const state = sessionFillState(
         sessionCapacity(entry, sejourData),

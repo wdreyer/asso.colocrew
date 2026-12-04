@@ -6,6 +6,7 @@ import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { isArchivedRecord, seasonOfRecord, useSeasons } from "@/src/lib/seasons";
 import { formatDateRange, useSessionCatalog } from "@/src/lib/sessions";
+import { assignmentSession } from "@/src/lib/sessionOperations";
 import { STAFF_DOCUMENT_TYPES, documentTimestamp } from "@/src/lib/staffDocuments";
 import { useStaffAuth } from "@/src/contexts/StaffAuthContext";
 import { todayIso } from "./format";
@@ -37,7 +38,7 @@ function useMemberQuery(collectionName, field, operator, memberId) {
 
 /** Attaches the session (from the séjour catalog) and the season to a contract. */
 function describeContract(contract, catalog, archivedSeasons) {
-  const session = contract.sessionId ? catalog.byId.get(contract.sessionId) : null;
+  const session = contract.sessionId ? catalog.byId.get(contract.sessionId) : assignmentSession(contract, catalog.sessions);
   const stayName = session?.sejourName || contract.stayName || contract.stay || contract.stayCode || "Séjour";
   const stayCode = session?.sejourCode || String(contract.stayCode || "").toUpperCase();
   const week = session?.week || contract.week || "";
@@ -106,7 +107,8 @@ export function StaffDataProvider({ children }) {
       .sort((left, right) => String(left.date || "").localeCompare(String(right.date || "")) || String(left.direction).localeCompare(String(right.direction)));
     const today = todayIso();
     const currentContracts = contracts.filter((contract) => !contract.archived && contract.season === activeSeason);
-    const upcomingContracts = contracts.filter((contract) => !contract.archived && String(contract.sessionEnd || contract.workEnd || "9999") >= today);
+    const upcomingContracts = contracts.filter((contract) => !contract.archived && contract.session?.operational !== false
+      && String(contract.sessionEnd || contract.workEnd || "9999") >= today);
     const currentTransports = transports.filter((transport) => !transport.archived);
     const upcomingTransports = currentTransports.filter((transport) => String(transport.date || "9999") >= today);
 

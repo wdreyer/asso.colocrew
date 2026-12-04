@@ -2,11 +2,14 @@
 
 import { Fragment, useMemo, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { collection, deleteDoc, deleteField, doc, getDoc, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
+import { doc, getDoc, onSnapshot, runTransaction, serverTimestamp } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import { db } from "@/src/lib/firebase";
+import { useAuth } from "@/src/contexts/AuthContext";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { WINTER_SCHOOL_HOLIDAYS_2027 } from "@/src/lib/schoolHolidays";
+import { isDatedStaySession, stayVisibility } from "@/src/lib/stayLifecycle";
+import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 import {
   PRODUCTION_REPORT_ID, PRODUCTION_UNITS, DEFAULT_PRODUCTION_EXPENSES,
   amount, currency, deepClone, daysBetween, addDays,
@@ -52,7 +55,7 @@ const PRODUCTION_TABS = [
   { key: "expenses", label: "Tableau dépenses" },
   { key: "summary", label: "Synthèse" },
   { key: "profitability", label: "Rentabilité" },
-  { key: "publish", label: "Créer la fiche" },
+  { key: "publish", label: "Fiche et publication" },
 ];
 
 const PRICE_TIERS = [
@@ -72,29 +75,14 @@ const WIZARD_STEP_DEFS = [
   { key: "pricing", label: "Prix & rentabilité" },
 ];
 
-function toIsoDate(value) {
-  return value ? `${String(value).slice(0, 10)}T00:00:00.000Z` : "";
-}
-
 function formatFr(dateStr) {
   if (!dateStr) return "-";
   const [year, month, day] = String(dateStr).slice(0, 10).split("-");
   return `${day}/${month}`;
 }
 
-function productionStaySlug(value) {
-  const slug = String(value || "sejour")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 72);
-  return slug || `sejour-${Date.now()}`;
-}
-
 function sessionsRange(sessions) {
-  const valid = (Array.isArray(sessions) ? sessions : []).filter((session) => session?.startDate && session?.endDate);
+  const valid = (Array.isArray(sessions) ? sessions : []).filter(isDatedStaySession);
   if (!valid.length) return { openDate: "", closeDate: "" };
   const starts = valid.map((session) => session.startDate).sort();
   const ends = valid.map((session) => session.endDate).sort();
@@ -161,7 +149,7 @@ function timelineEntriesFor(plans) {
       startDate: session.startDate,
       endDate: session.endDate,
       season: session.startDate ? seasonOf(session.startDate) : "",
-    })).filter((entry) => entry.startDate && entry.endDate));
+    })).filter(({ session }) => isDatedStaySession(session)));
 }
 
 function dayInfo(dateStr) {
@@ -357,9 +345,12 @@ function ProductionStayTable({ title, rows, onUpdate, onOpen, onDelete }) {
 
 export default function ProductionSejours() {
   const router = useRouter();
+  const { isAdmin, sections } = useAuth();
   const [production, setProduction] = useState(() => deepClone(DEFAULT_PRODUCTION));
   const [status, setStatus] = useState("");
   const [creatingStay, setCreatingStay] = useState(false);
+  const [lifecycle, setLifecycle] = useState(null);
+  const [linkedStay, setLinkedStay] = useState(null);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState("seasons");
   const [activeTab, setActiveTab] = useState("assumptions");
@@ -392,13 +383,19 @@ export default function ProductionSejours() {
   }, []);
 
   const plans = useMemo(
-    () => (Array.isArray(production.plans) ? production.plans : []).map(normalizeProductionPlan),
+    () => (Array.isArray(production.plans) ? production.plans : []).filter((plan) => !plan.removedFromProduction).map(normalizeProductionPlan),
     [production.plans],
   );
-  const selectedPlanId = production.selectedPlanId || plans[0]?.id || "";
+  const selectedPlanId = plans.find((plan) => plan.id === production.selectedPlanId)?.id || plans[0]?.id || "";
   const selectedIndex = Math.max(plans.findIndex((plan) => plan.id === selectedPlanId), 0);
   const selectedPlan = plans.length ? (plans[selectedIndex] || plans[0]) : null;
   const sessions = selectedPlan?.sessions || [];
+  const linkedId = selectedPlan?.linkedStayId;
+  useEffect(() => {
+    setLinkedStay(null);
+    if (!linkedId) return undefined;
+    return onSnapshot(doc(db, COLLECTIONS.SEJOURS, linkedId), (snapshot) => setLinkedStay(snapshot.data() || null));
+  }, [linkedId]);
   const { openDate, closeDate } = sessionsRange(sessions);
   const computed = selectedPlan ? computeProductionSession(selectedPlan, sessions[0]) : null;
   const accommodationExpense = selectedPlan?.expenses?.find(isAccommodationExpense);
@@ -436,7 +433,7 @@ export default function ProductionSejours() {
   const seasonGroups = useMemo(() => seasonGroupsFor(plans), [plans]);
   const undatedPlans = useMemo(() => plans.flatMap((plan) => {
     const sessions = plan.sessions.map((session, index) => ({ session, index }))
-      .filter(({ session }) => !session.startDate || !session.endDate);
+      .filter(({ session }) => !isDatedStaySession(session));
     return sessions.length ? [{ plan, sessions }] : [];
   }), [plans]);
 
@@ -475,18 +472,6 @@ export default function ProductionSejours() {
     if (!selectedPlan) return;
     const id = `production-${Date.now()}`;
     writePlans([...plans, normalizeProductionPlan({ ...selectedPlan, id, name: `${selectedPlan.name || "Simulation"} - copie`, linkedStayId: "" })], id);
-  };
-
-  const deletePlanById = (planId) => {
-    const target = plans.find((plan) => plan.id === planId);
-    if (!target) return;
-    const warnPublished = target.linkedStayId
-      ? " Le séjour déjà publié ne sera pas supprimé automatiquement (utilise \"Supprimer le séjour\" dans l'onglet Créer la fiche pour ça)."
-      : "";
-    if (!window.confirm(`Supprimer la simulation "${target.name || "sans nom"}" ?${warnPublished}`)) return;
-    const nextPlans = plans.filter((plan) => plan.id !== planId);
-    const nextSelectedId = planId === selectedPlanId ? (nextPlans[0]?.id || "") : selectedPlanId;
-    writePlans(nextPlans, nextSelectedId);
   };
 
   const addExpense = () => {
@@ -608,119 +593,69 @@ export default function ProductionSejours() {
     updatePlan({ mealPlan: mode, animatorRatio: mode === "autogestion" ? 5 : 8 });
   };
 
+  const persistProduction = async () => {
+    const next = await runTransaction(db, async (transaction) => {
+      const ref = doc(db, COLLECTIONS.ACCOUNTING_REPORTS, PRODUCTION_REPORT_ID);
+      const saved = (await transaction.get(ref)).data()?.production || DEFAULT_PRODUCTION;
+      const merged = new Map((saved.plans || []).map((plan) => [plan.id, plan]));
+      for (const plan of plans) {
+        const previous = merged.get(plan.id);
+        if (!previous?.removedFromProduction) {
+          merged.set(plan.id, { ...plan, linkedStayId: previous?.linkedStayId || "" });
+        }
+      }
+      const result = { ...saved, selectedPlanId, plans: [...merged.values()] };
+      transaction.set(ref, { production: result, updatedAt: serverTimestamp() }, { merge: true });
+      return result;
+    });
+    setProduction(next);
+  };
+
   const saveProduction = async () => {
-    setStatus("Enregistrement...");
-    const nextProduction = {
-      selectedPlanId,
-      plans: plans.map(normalizeProductionPlan),
-    };
-    await setDoc(doc(db, COLLECTIONS.ACCOUNTING_REPORTS, PRODUCTION_REPORT_ID), {
-      production: nextProduction,
-      updatedAt: serverTimestamp(),
-    }, { merge: true });
-    setProduction(nextProduction);
-    setStatus("Module production enregistré.");
-  };
-
-  const persistPlanUpdate = async (patch) => {
-    const updatedPlan = normalizeProductionPlan({ ...selectedPlan, ...patch });
-    const nextPlans = plans.map((plan, index) => (index === selectedIndex ? updatedPlan : plan));
-    const nextProduction = { selectedPlanId: updatedPlan.id, plans: nextPlans };
-    setProduction(nextProduction);
-    await setDoc(doc(db, COLLECTIONS.ACCOUNTING_REPORTS, PRODUCTION_REPORT_ID), {
-      production: nextProduction,
-      updatedAt: serverTimestamp(),
-    }, { merge: true });
-    return updatedPlan;
-  };
-
-  const deleteLinkedStay = async () => {
-    if (!selectedPlan?.linkedStayId) return;
-    if (!window.confirm(`Supprimer définitivement le séjour "${selectedPlan.name || "ce séjour"}" ? Cette action est irréversible.`)) return;
-    setStatus("Suppression du séjour...");
+    setStatus("Enregistrement…");
     try {
-      await deleteDoc(doc(db, COLLECTIONS.SEJOURS, selectedPlan.linkedStayId));
-      await persistPlanUpdate({ linkedStayId: "" });
-      setStatus("Séjour supprimé.");
+      await persistProduction();
+      setStatus("Module production enregistré.");
     } catch (error) {
-      setStatus(`Suppression impossible : ${error?.message || "erreur inconnue"}`);
+      setStatus(error.message);
     }
   };
 
-  const publishPlan = async () => {
-    if (!selectedPlan) return;
-    setCreatingStay(true);
-    setStatus(selectedPlan.linkedStayId ? "Mise à jour du séjour..." : "Création de la fiche séjour...");
-    try {
-      const sessionDates = sessions
-        .filter((session) => session.startDate && session.endDate)
-        .map((session) => ({
-          startDate: toIsoDate(session.startDate),
-          endDate: toIsoDate(session.endDate),
-          basePrice: publicPriceFor(selectedPlan),
-        }));
-      if (!sessionDates.length) throw new Error("Ajoute au moins une semaine avec des dates avant de publier.");
-      const prices = sessionDates.map((entry) => amount(entry.basePrice)).filter((price) => price > 0);
-      const priceMin = prices.length ? Math.min(...prices) : publicPriceFor(selectedPlan);
-      const priceMax = prices.length ? Math.max(...prices) : publicPriceFor(selectedPlan);
-      const linkedStay = selectedPlan.linkedStayId;
-      const stayRef = linkedStay
-        ? doc(db, COLLECTIONS.SEJOURS, linkedStay)
-        : doc(collection(db, COLLECTIONS.SEJOURS));
-      const publishedPlan = normalizeProductionPlan({ ...selectedPlan, linkedStayId: stayRef.id });
-      const nextProduction = {
-        selectedPlanId: publishedPlan.id,
-        plans: plans.map((plan, index) => index === selectedIndex ? publishedPlan : plan),
-      };
-      const stayFields = {
-        productionPlanId: publishedPlan.id,
-        stayCode: publishedPlan.stayCode || "",
-        location: publishedPlan.location || "",
-        ageGroups: publishedPlan.ageGroups || [],
-        dates: sessionDates,
-        basePrice: priceMin,
-        priceMin,
-        priceMax,
-        updatedAt: serverTimestamp(),
-      };
-      const batch = writeBatch(db);
-      batch.set(doc(db, COLLECTIONS.ACCOUNTING_REPORTS, PRODUCTION_REPORT_ID), {
-        production: nextProduction,
-        updatedAt: serverTimestamp(),
-      }, { merge: true });
+  async function syncPlan(plan, publish, options = {}) {
+    const result = await changeStayLifecycle({ action: "syncProduction", plan, publish, ...options });
+    writePlans(plans.map((item) => item.id === plan.id ? result.plan : item), plan.id);
+    setStatus(publish ? "Séjour mis en ligne." : "Fiche séjour synchronisée.");
+    if (isAdmin || sections.includes("stays")) router.push("/dashboard/sejours/" + encodeURIComponent(result.stayId));
+  }
 
-      if (linkedStay) {
-        batch.update(stayRef, { ...stayFields, productionSnapshot: deleteField() });
-      } else {
-        const baseName = publishedPlan.name || "Nouveau séjour";
-        const locationSuffix = publishedPlan.location ? " · " + publishedPlan.location : "";
-        batch.set(stayRef, {
-          ...stayFields,
-          name: baseName,
-          slug: productionStaySlug(baseName),
-          heroSubtitle: (publishedPlan.days || 0) + " jours · " + (publishedPlan.stayCode || "Séjour") + locationSuffix,
-          heroImage: "",
-          environment: publishedPlan.stayCode || "",
-          stations: [{ name: "Sur Place", priceExtra: 0 }],
-          summarySubsections: [{
-            title: "Séjour en préparation",
-            text: "Les informations du séjour seront ajoutées ici.",
-            imageSrc: "",
-          }],
-          sections: [],
-          createdAt: serverTimestamp(),
-        });
-      }
-      await batch.commit();
-      setProduction(nextProduction);
-      setStatus(linkedStay ? "Séjour mis à jour." : "Fiche séjour créée depuis la production.");
-      router.push("/dashboard/sejours/" + stayRef.id);
+  async function saveStayDraft() {
+    setCreatingStay(true);
+    try {
+      await syncPlan(selectedPlan, false);
     } catch (error) {
-      setStatus(`Publication impossible : ${error?.message || "erreur inconnue"}`);
+      setStatus(error.message);
     } finally {
       setCreatingStay(false);
     }
-  };
+  }
+
+  function deletePlanById(planId) {
+    const target = plans.find((plan) => plan.id === planId);
+    if (target) setLifecycle({ action: "archivePlan", name: target.name, planId, linked: Boolean(target.linkedStayId) });
+  }
+
+  async function confirmLifecycle(options) {
+    if (lifecycle.action === "publish") {
+      await syncPlan(selectedPlan, true, options);
+    } else {
+      await changeStayLifecycle({ action: lifecycle.action, planId: lifecycle.planId, stayId: lifecycle.stayId, ...options });
+      if (lifecycle.action === "archivePlan" || options.removeProduction) {
+        writePlans(plans.filter((plan) => plan.id !== lifecycle.planId), selectedPlanId === lifecycle.planId ? "" : selectedPlanId);
+      }
+      setStatus(lifecycle.action === "archivePlan" ? "Plan retiré de Production." : "Séjour archivé.");
+    }
+    setLifecycle(null);
+  }
 
   const openCreateModal = () => {
     const id = `production-${Date.now()}`;
@@ -779,16 +714,10 @@ export default function ProductionSejours() {
 
   const validateWizardStep = (step) => {
     if (!selectedPlan) return "Le brouillon du séjour est introuvable.";
-    if (step === 0) {
-      if (!String(selectedPlan.name || "").trim()) return "Renseigne le nom du séjour.";
-      if (amount(selectedPlan.childCount) <= 0) return "Renseigne un nombre d’enfants supérieur à zéro.";
+    if (step === 0 && !String(selectedPlan.name || "").trim()) return "Renseigne le nom du séjour.";
+    if (step === 1 && selectedPlan.sessions.some((date) => date.startDate && date.endDate && !isDatedStaySession(date))) {
+      return "Vérifie l’ordre des dates de début et de fin.";
     }
-    if (step === 1) {
-      const firstSession = selectedPlan.sessions?.[0];
-      if (!firstSession?.startDate || !firstSession?.endDate) return "Renseigne les dates de début et de fin de S1.";
-      if (amount(selectedPlan.directorCount) + amount(computed?.animatorCount) <= 0) return "Ajoute au moins un membre dans l’équipe RH.";
-    }
-    if (step === 3 && amount(selectedPlan.pricePerChild) <= 0) return "Renseigne un prix de vente par enfant.";
     return "";
   };
 
@@ -803,7 +732,7 @@ export default function ProductionSejours() {
   };
 
   const finishCreateModal = async () => {
-    for (const step of [0, 1, 3]) {
+    for (const step of [0, 1]) {
       const error = validateWizardStep(step);
       if (error) {
         setWizardStep(step);
@@ -815,15 +744,7 @@ export default function ProductionSejours() {
     setSavingWizard(true);
     setWizardError("");
     try {
-      const nextProduction = {
-        selectedPlanId,
-        plans: plans.map(normalizeProductionPlan),
-      };
-      await setDoc(doc(db, COLLECTIONS.ACCOUNTING_REPORTS, PRODUCTION_REPORT_ID), {
-        production: nextProduction,
-        updatedAt: serverTimestamp(),
-      }, { merge: true });
-      setProduction(nextProduction);
+      await persistProduction();
       setShowCreateModal(false);
       setCreateModalContext(null);
       setStatus(`Séjour « ${selectedPlan.name} » créé et enregistré.`);
@@ -1204,7 +1125,8 @@ export default function ProductionSejours() {
           <button type="button" className="dash-btn" onClick={saveProduction}>Enregistrer</button>
         </div>
       </header>
-      {status && <p className="accounting-status">{status}</p>}
+      {status && <p className="accounting-status" role="status">{status}</p>}
+      {lifecycle && <StayLifecycleDialog request={lifecycle} onClose={() => setLifecycle(null)} onConfirm={confirmLifecycle} />}
 
       {showCreateModal && selectedPlan && portalMounted && createPortal(
         <div className="dash-modal-backdrop">
@@ -1252,10 +1174,9 @@ export default function ProductionSejours() {
               {safeWizardStep > 0 && (
                 <button type="button" className="dash-btn dash-btn-secondary" onClick={() => { setWizardError(""); setWizardStep(safeWizardStep - 1); }} disabled={savingWizard}>Précédent</button>
               )}
-              {safeWizardStep < wizardSteps.length - 1 ? (
+              <button type="button" className="dash-btn dash-btn-secondary" onClick={finishCreateModal} disabled={savingWizard}>{savingWizard ? "Enregistrement…" : "Enregistrer le brouillon"}</button>
+              {safeWizardStep < wizardSteps.length - 1 && (
                 <button type="button" className="dash-btn" onClick={goToNextWizardStep} disabled={savingWizard}>Suivant</button>
-              ) : (
-                <button type="button" className="dash-btn" onClick={finishCreateModal} disabled={savingWizard}>{savingWizard ? "Enregistrement..." : "Créer et enregistrer"}</button>
               )}
             </div>
           </div>
@@ -1390,7 +1311,7 @@ export default function ProductionSejours() {
           ))}
           {undatedPlans.length > 0 && (
             <ProductionStayTable
-              title="Séjours à dater"
+              title="Brouillons et sessions à dater"
               rows={undatedPlans}
               onUpdate={updatePlanById}
               onOpen={openPlan}
@@ -1582,22 +1503,24 @@ export default function ProductionSejours() {
           <section className={activeTab === "publish" ? "production-card" : "production-card production-tab-hidden"}>
             <div className="production-card-head">
               <div>
-                <h3>Publier ce plan</h3>
-                <p>
-                  {selectedPlan.linkedStayId
-                    ? "Déjà publié : republier met à jour les semaines et le prix de la fiche existante, sans toucher au reste (textes, photos, sections)."
-                    : "Crée la fiche séjour dans “Séjours en vente” avec toutes les semaines, le prix et un instantané de production."}
-                </p>
+                <h3>Fiche séjour et publication</h3>
+                <p>{linkedStay
+                  ? "Fiche liée · " + ({ online: "En ligne", offline: "Hors ligne", archived: "Archivée", draft: "Brouillon" })[stayVisibility(linkedStay)]
+                  : "Créez une fiche brouillon pour préparer les textes et les photos, puis choisissez quand la mettre en ligne."}</p>
               </div>
               <div className="accounting-actions">
-                {selectedPlan.linkedStayId && (
-                  <button type="button" className="dash-btn dash-btn-danger" onClick={deleteLinkedStay}>
-                    Supprimer le séjour
-                  </button>
+                {linkedStay && stayVisibility(linkedStay) !== "archived" && (
+                  <button type="button" className="dash-btn dash-btn-danger" onClick={() => setLifecycle({
+                    action: "archive", name: selectedPlan.name, planId: selectedPlan.id, stayId: selectedPlan.linkedStayId,
+                    linked: true, canRemoveProduction: true,
+                  })}>Archiver le séjour</button>
                 )}
-                <button type="button" className="dash-btn" onClick={publishPlan} disabled={creatingStay}>
-                  {creatingStay ? "Publication..." : selectedPlan.linkedStayId ? "Mettre à jour le séjour" : "Créer le séjour en vente"}
+                <button type="button" className="dash-btn dash-btn-secondary" onClick={saveStayDraft} disabled={creatingStay}>
+                  {creatingStay ? "Enregistrement…" : selectedPlan.linkedStayId ? "Synchroniser la fiche" : "Créer une fiche brouillon"}
                 </button>
+                <button type="button" className="dash-btn" disabled={creatingStay} onClick={() => setLifecycle({
+                  action: "publish", name: selectedPlan.name, stay: linkedStay, dates: sessions, linked: true,
+                })}>{selectedPlan.linkedStayId && stayVisibility(linkedStay) === "online" ? "Options de mise en ligne" : "Mettre en ligne"}</button>
               </div>
             </div>
             <div className="production-publish-grid">
@@ -1611,7 +1534,7 @@ export default function ProductionSejours() {
               </div>
               <div>
                 <span>Semaines</span>
-                <strong>{sessions.length} · {openDate || "-"} → {closeDate || "-"}</strong>
+                <strong>{openDate ? sessions.filter(isDatedStaySession).length + " · " + openDate + " → " + closeDate : "Dates à définir"}</strong>
               </div>
               <div>
                 <span>Prix à publier</span>
@@ -1626,10 +1549,7 @@ export default function ProductionSejours() {
                 <strong className={computed.margin >= 0 ? "finance-paid" : "finance-due"}>{currency(computed.margin)} · {targetMarginRate.toFixed(1)} %</strong>
               </div>
             </div>
-            <div className="production-publish-note">
-              <strong>Flux recommandé</strong>
-              <p>1. Construis le budget ici, avec toutes les semaines du séjour. 2. Choisis le prix dans l'onglet Rentabilité. 3. Publie. 4. Termine les textes, photos, gares dans “Séjours en vente”.</p>
-            </div>
+            <p className="production-field-hint">La synchronisation reprend les dates et le prix du plan sur la fiche liée.</p>
           </section>
         </div>
       )}

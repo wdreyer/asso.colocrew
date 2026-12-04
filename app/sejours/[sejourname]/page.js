@@ -199,6 +199,7 @@ export default function SejourDetail() {
   const router = useRouter();
 
   const [sejour, setSejour] = useState(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   const [selectedStartDate, setSelectedStartDate] = useState("");
   const [selectedEndDate, setSelectedEndDate] = useState("");
@@ -219,14 +220,14 @@ export default function SejourDetail() {
     const unsubscribe = onSnapshot(
       docRef,
       (docSnap) => {
-        if (!docSnap.exists()) {
-          console.error("Aucun document trouvé pour:", sejourname);
+        const rawData = docSnap.data();
+        if (!docSnap.exists() || isHiddenSejour(rawData)) {
+          setSejour(null);
+          setUnavailable(true);
           return;
         }
-
-        const rawData = docSnap.data();
-        // A séjour taken offline in the dashboard keeps its page but cannot be booked.
-        const data = { id: docSnap.id, ...rawData, dates: isHiddenSejour(rawData) ? [] : upcomingSessions(rawData.dates) };
+        setUnavailable(false);
+        const data = { id: docSnap.id, ...rawData, dates: upcomingSessions(rawData.dates) };
         setSejour(data);
 
         if (Array.isArray(data.dates) && data.dates.length > 0) {
@@ -261,8 +262,9 @@ export default function SejourDetail() {
         setSelectedDepartureCity(SUR_PLACE_LABEL);
         setSelectedReturnCity(SUR_PLACE_LABEL);
       },
-      (err) => {
-        console.error("Erreur firestore:", err);
+      () => {
+        setSejour(null);
+        setUnavailable(true);
       },
     );
 
@@ -385,6 +387,12 @@ export default function SejourDetail() {
 
   const hasData = useMemo(() => Boolean(sejour), [sejour]);
 
+  if (unavailable) return (
+    <main className="mx-auto max-w-2xl px-5 py-20 text-center">
+      <h1 className="text-3xl font-bold text-[#24173D]">Séjour indisponible</h1>
+      <a href="/sejours" className="mt-4 inline-block font-bold text-[#9c2a59] underline">Voir les séjours en ligne</a>
+    </main>
+  );
   if (!hasData) return <Spinner />;
 
   return (

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { collection, getDocs } from "firebase/firestore";
@@ -297,6 +297,7 @@ export default function Overview() {
         if (String(data.role || "").toLowerCase().includes("anim")) staff.get(sessionId).animIds.add(memberKey);
       });
     return catalog.sessions
+      .filter((session) => session.operational)
       .map((session) => {
         const entry = occupancy.get(session.id) || {};
         const fill = sessionFillState(session.capacity, entry);

@@ -1,3 +1,5 @@
+import { isDatedStaySession, stayDateKey, stayVisibility } from "./stayLifecycle";
+
 export function isSessionFull(session) {
   return session?.bookingOpen === false || session?.availabilityStatus === "full";
 }
@@ -8,7 +10,7 @@ function todayKey() {
 }
 
 function sessionStartKey(session) {
-  return String((typeof session === "object" ? session?.startDate : session) || "").slice(0, 10);
+  return stayDateKey(typeof session === "object" ? session?.startDate : session);
 }
 
 /**
@@ -28,7 +30,7 @@ export function sejourIdCandidates(value) {
 /** A session is public as long as it has not started yet. */
 export function isUpcomingSession(session) {
   const start = sessionStartKey(session);
-  return Boolean(start) && start >= todayKey();
+  return Boolean(start) && (typeof session !== "object" || isDatedStaySession(session)) && start >= todayKey();
 }
 
 export function upcomingSessions(sessions = []) {
@@ -37,10 +39,7 @@ export function upcomingSessions(sessions = []) {
 
 /** Taken off the site from the dashboard ("Hors ligne" or archived): same rule as the dashboard list. */
 export function isHiddenSejour(sejour) {
-  const status = String(sejour?.status || "").toLowerCase();
-  return sejour?.archived === true
-    || sejour?.isOnline === false
-    || ["archived", "offline", "draft", "hidden"].includes(status);
+  return stayVisibility(sejour) !== "online";
 }
 
 /** A séjour is online while one of its sessions is still to come, unless it was taken offline in the dashboard. */

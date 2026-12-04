@@ -9,15 +9,16 @@ export default function PlanningPage() {
   const { loading, currentContracts, activeSeason } = useStaffData();
   if (loading) return <Loader />;
   const today = todayIso();
+  const stays = currentContracts.filter((contract) => contract.session?.operational !== false);
 
   return (
     <>
       <PageHeader eyebrow={`Saison ${activeSeason}`} title="Mes séjours">
         Tes sessions de la saison et leur déroulé jour par jour.
       </PageHeader>
-      {currentContracts.length ? (
+      {stays.length ? (
         <div className="space-y-3">
-          {currentContracts.map((contract) => {
+          {stays.map((contract) => {
             const past = String(contract.sessionEnd || "9999") < today;
             const ongoing = !past && String(contract.sessionStart || "9999") <= today;
             return (

@@ -15,7 +15,7 @@ export default function SessionPlanningPage() {
   if (loading) return <Loader />;
   const contract = contracts.find((item) => item.id === contractId);
   const session = directionSession(contract, catalog.sessions);
-  const canManageSession = session && !archivedSeasons.has(session.season);
+  const canManageSession = session?.operational && !archivedSeasons.has(session.season);
 
   return (
     <>

@@ -8069,7 +8069,7 @@ export default function Transport({ focusDate = "", focusTransportId = "", retur
   const season = seasonOptions.includes(pickedSeason) ? pickedSeason : activeSeason;
 
   const calendar = useMemo(
-    () => buildTransportCalendar(catalog.sessions.filter((session) => session.season === season), season),
+    () => buildTransportCalendar(catalog.sessions.filter((session) => session.operational && session.season === season), season),
     [catalog.sessions, season],
   );
 

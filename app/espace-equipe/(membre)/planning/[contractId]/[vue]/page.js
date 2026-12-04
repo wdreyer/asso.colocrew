@@ -17,7 +17,7 @@ export default function TeamOperationsPage() {
   const session = directionSession(contract, catalog.sessions);
   const budget = vue === "budget";
   const back = "/espace-equipe/planning/" + encodeURIComponent(contractId);
-  if (!session || archivedSeasons.has(session.season) || (!budget && vue !== "pieces")) {
+  if (!session?.operational || archivedSeasons.has(session.season) || (!budget && vue !== "pieces")) {
     return <EmptyState title="Accès réservé à la direction de la session"><Link href={back} className="font-bold underline">Revenir au séjour</Link></EmptyState>;
   }
   const endpoint = "/api/sessions/" + encodeURIComponent(session.id) + "/" + (budget ? "budget" : "documents") + "?espace=equipe";

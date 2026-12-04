@@ -141,9 +141,10 @@ export function normalizeProductionExpense(line) {
 export function normalizeProductionPlan(plan) {
   const base = deepClone(DEFAULT_PRODUCTION_PLAN);
   const merged = { ...base, ...(plan || {}) };
-  const rawSessions = Array.isArray(merged.sessions) && merged.sessions.length
-    ? merged.sessions.map(normalizeSession)
-    : base.sessions.map(normalizeSession);
+  const sourceSessions = plan ? plan.sessions : base.sessions;
+  const rawSessions = Array.isArray(sourceSessions) && sourceSessions.length
+    ? sourceSessions.map(normalizeSession)
+    : [normalizeSession()];
   const sessions = syncSessionEndDates(rawSessions);
   const duration = sessionsDuration(sessions);
   return {
