@@ -2,13 +2,17 @@
 
 import { Fragment, useMemo, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { doc, getDoc, onSnapshot, runTransaction, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import { db } from "@/src/lib/firebase";
 import { useAuth } from "@/src/contexts/AuthContext";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { WINTER_SCHOOL_HOLIDAYS_2027 } from "@/src/lib/schoolHolidays";
 import { isDatedStaySession, stayVisibility } from "@/src/lib/stayLifecycle";
+import { useSessionCatalog } from "@/src/lib/sessions";
+import { productionPlanIsValidated, productionStayType, PRODUCTION_STAY_TYPES } from "@/src/lib/productionPlanning";
+import { Badge, EmptyState } from "@/src/components/espace/ui";
+import ProductionIdeas from "./ProductionIdeas";
 import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 import {
   PRODUCTION_REPORT_ID, PRODUCTION_UNITS, DEFAULT_PRODUCTION_EXPENSES,
@@ -304,7 +308,7 @@ function ProductionStayTable({ title, rows, onUpdate, onOpen, onDelete }) {
                       <td><strong>{currency(totalExpenses)}</strong><small className="production-budget-context">somme des {sessionCount} séjour{sessionCount > 1 ? "s" : ""}</small></td>
                       <td className={totalMargin >= 0 ? "production-margin-positive" : "production-margin-negative"}><strong>{currency(totalMargin)}</strong><small className="production-budget-context">marge cumulée</small></td>
                       <td>{totalMarginRate.toFixed(1)} %</td>
-                      <td>{plan.linkedStayId ? "Publié" : "Simulation"} · total</td>
+                      <td>{plan.linkedStayId ? "Fiche liée" : "Production"}</td>
                       <td><button type="button" className="dash-btn dash-btn-secondary" onClick={() => onOpen(plan.id)}>Ouvrir</button></td>
                       <td><button type="button" className="accounting-table-remove" onClick={() => onDelete(plan.id)}>Supprimer</button></td>
                     </tr>
@@ -350,9 +354,9 @@ export default function ProductionSejours() {
   const [status, setStatus] = useState("");
   const [creatingStay, setCreatingStay] = useState(false);
   const [lifecycle, setLifecycle] = useState(null);
-  const [linkedStay, setLinkedStay] = useState(null);
+  const [savingPlan, setSavingPlan] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState("seasons");
+  const [view, setView] = useState("ideas");
   const [activeTab, setActiveTab] = useState("assumptions");
   const [sensitivityRange, setSensitivityRange] = useState({ start: null, end: null, step: 1 });
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -390,12 +394,15 @@ export default function ProductionSejours() {
   const selectedIndex = Math.max(plans.findIndex((plan) => plan.id === selectedPlanId), 0);
   const selectedPlan = plans.length ? (plans[selectedIndex] || plans[0]) : null;
   const sessions = selectedPlan?.sessions || [];
-  const linkedId = selectedPlan?.linkedStayId;
-  useEffect(() => {
-    setLinkedStay(null);
-    if (!linkedId) return undefined;
-    return onSnapshot(doc(db, COLLECTIONS.SEJOURS, linkedId), (snapshot) => setLinkedStay(snapshot.data() || null));
-  }, [linkedId]);
+  const catalog = useSessionCatalog();
+  const staysByPlan = useMemo(() => {
+    const byId = new Map(catalog.sejours.map((stay) => [stay.id, stay]));
+    const linked = new Map(catalog.sejours.filter((stay) => stay.productionPlanId).map((stay) => [stay.productionPlanId, stay]));
+    return new Map(plans.map((plan) => [plan.id, byId.get(plan.linkedStayId) || linked.get(plan.id)]));
+  }, [catalog.sejours, plans]);
+  const linkedStay = staysByPlan.get(selectedPlanId);
+  const linkedStayId = linkedStay?.id || selectedPlan?.linkedStayId;
+  const selectedIsValidated = selectedPlan && productionPlanIsValidated(selectedPlan, linkedStay);
   const { openDate, closeDate } = sessionsRange(sessions);
   const computed = selectedPlan ? computeProductionSession(selectedPlan, sessions[0]) : null;
   const accommodationExpense = selectedPlan?.expenses?.find(isAccommodationExpense);
@@ -430,12 +437,21 @@ export default function ProductionSejours() {
       sensitivityRows.push(computeProduction(selectedPlan, { childCount: count }));
     }
   }
-  const seasonGroups = useMemo(() => seasonGroupsFor(plans), [plans]);
-  const undatedPlans = useMemo(() => plans.flatMap((plan) => {
-    const sessions = plan.sessions.map((session, index) => ({ session, index }))
-      .filter(({ session }) => !isDatedStaySession(session));
-    return sessions.length ? [{ plan, sessions }] : [];
-  }), [plans]);
+  const [ideas, validatedPlans] = useMemo(() => {
+    const ideas = [];
+    const validated = [];
+    for (const plan of plans) {
+      // A linked fiche created as a draft is still an idea until it is validated here or published.
+      const list = productionPlanIsValidated(plan, staysByPlan.get(plan.id)) ? validated : ideas;
+      list.push(plan);
+    }
+    return [ideas, validated];
+  }, [plans, staysByPlan]);
+  const seasonGroups = useMemo(() => seasonGroupsFor(validatedPlans).filter((group) => group.rows.length > 0), [validatedPlans]);
+  const undatedPlans = validatedPlans.flatMap((plan) => {
+    const count = plan.sessions.filter((session) => !isDatedStaySession(session)).length;
+    return count ? [{ plan, count }] : [];
+  });
 
   const writePlans = (nextPlans, nextSelectedId = selectedPlanId) => {
     setProduction({
@@ -471,7 +487,7 @@ export default function ProductionSejours() {
   const duplicatePlan = () => {
     if (!selectedPlan) return;
     const id = `production-${Date.now()}`;
-    writePlans([...plans, normalizeProductionPlan({ ...selectedPlan, id, name: `${selectedPlan.name || "Simulation"} - copie`, linkedStayId: "" })], id);
+    writePlans([...plans, normalizeProductionPlan({ ...selectedPlan, id, name: `${selectedPlan.name || "Simulation"} - copie`, linkedStayId: "", planningStatus: "idea" })], id);
   };
 
   const addExpense = () => {
@@ -593,16 +609,23 @@ export default function ProductionSejours() {
     updatePlan({ mealPlan: mode, animatorRatio: mode === "autogestion" ? 5 : 8 });
   };
 
-  const persistProduction = async () => {
+  const persistProduction = async (placement) => {
     const next = await runTransaction(db, async (transaction) => {
       const ref = doc(db, COLLECTIONS.ACCOUNTING_REPORTS, PRODUCTION_REPORT_ID);
       const saved = (await transaction.get(ref)).data()?.production || DEFAULT_PRODUCTION;
       const merged = new Map((saved.plans || []).map((plan) => [plan.id, plan]));
       for (const plan of plans) {
         const previous = merged.get(plan.id);
-        if (!previous?.removedFromProduction) {
-          merged.set(plan.id, { ...plan, linkedStayId: previous?.linkedStayId || "" });
+        const changing = placement?.id === plan.id;
+        if (previous?.removedFromProduction) {
+          if (changing) throw new Error("Ce plan a été retiré de Production. Actualise la page.");
+          continue;
         }
+        merged.set(plan.id, {
+          ...plan,
+          linkedStayId: previous?.linkedStayId || "",
+          planningStatus: changing ? placement.status : previous ? (previous.planningStatus || "") : (plan.planningStatus || "idea"),
+        });
       }
       const result = { ...saved, selectedPlanId, plans: [...merged.values()] };
       transaction.set(ref, { production: result, updatedAt: serverTimestamp() }, { merge: true });
@@ -611,15 +634,27 @@ export default function ProductionSejours() {
     setProduction(next);
   };
 
-  const saveProduction = async () => {
+  async function saveProduction(placement) {
+    setSavingPlan(true);
     setStatus("Enregistrement…");
     try {
-      await persistProduction();
-      setStatus("Module production enregistré.");
+      await persistProduction(placement);
+      setStatus(placement?.status === "validated" ? "Séjour ajouté au récap saisons."
+        : placement ? "Séjour remis en réflexion." : "Module production enregistré.");
     } catch (error) {
       setStatus(error.message);
+    } finally {
+      setSavingPlan(false);
     }
-  };
+  }
+
+  function togglePlanningStatus() {
+    if (!selectedPlan.name?.trim()) {
+      setStatus("Renseigne le nom du séjour.");
+      return;
+    }
+    return saveProduction({ id: selectedPlan.id, status: selectedIsValidated ? "idea" : "validated" });
+  }
 
   async function syncPlan(plan, publish, options = {}) {
     const result = await changeStayLifecycle({ action: "syncProduction", plan, publish, ...options });
@@ -641,7 +676,7 @@ export default function ProductionSejours() {
 
   function deletePlanById(planId) {
     const target = plans.find((plan) => plan.id === planId);
-    if (target) setLifecycle({ action: "archivePlan", name: target.name, planId, linked: Boolean(target.linkedStayId) });
+    if (target) setLifecycle({ action: "archivePlan", name: target.name, planId, linked: Boolean(target.linkedStayId || staysByPlan.get(target.id)) });
   }
 
   async function confirmLifecycle(options) {
@@ -667,6 +702,7 @@ export default function ProductionSejours() {
       color: "",
       ageGroups: [],
       linkedStayId: "",
+      planningStatus: "idea",
       pricePerChild: 0,
       childCount: 0,
       maxChildren: 0,
@@ -706,7 +742,7 @@ export default function ProductionSejours() {
       : (nextPlans[0]?.id || "");
 
     writePlans(nextPlans, nextSelectedId);
-    setView(createModalContext?.previousView || "seasons");
+    setView(createModalContext?.previousView || "ideas");
     setShowCreateModal(false);
     setCreateModalContext(null);
     setWizardError("");
@@ -747,6 +783,7 @@ export default function ProductionSejours() {
       await persistProduction();
       setShowCreateModal(false);
       setCreateModalContext(null);
+      setView("ideas");
       setStatus(`Séjour « ${selectedPlan.name} » créé et enregistré.`);
     } catch (error) {
       setWizardError(`Enregistrement impossible : ${error?.message || "erreur inconnue"}`);
@@ -760,7 +797,7 @@ export default function ProductionSejours() {
     setView("plan");
   };
 
-  if (loading) {
+  if (loading || catalog.loading) {
     return (
       <div className="dash-page production-page">
         <section className="dash-section"><p className="dash-muted">Chargement du module de production...</p></section>
@@ -773,6 +810,13 @@ export default function ProductionSejours() {
   const renderIdentitySection = () => (
     <div className="production-form-grid production-form-grid-3">
       <label><span>Nom du séjour</span><input value={selectedPlan.name || ""} placeholder="ex : Colo Surf Camp" onChange={(event) => updatePlan({ name: event.target.value })} /></label>
+      <label>
+        <span>Type de séjour</span>
+        <select value={productionStayType(selectedPlan)} onChange={(event) => updatePlan({ stayType: event.target.value })}>
+          <option value="">Type à préciser</option>
+          {PRODUCTION_STAY_TYPES.map((type) => <option key={type.key} value={type.key}>{type.label}</option>)}
+        </select>
+      </label>
       <label><span>Code séjour</span><input value={selectedPlan.stayCode || ""} placeholder="ex : ABC" onChange={(event) => updatePlan({ stayCode: event.target.value })} /></label>
       <label><span>Lieu</span><input value={selectedPlan.location || ""} placeholder="ex : Dax, Landes" onChange={(event) => updatePlan({ location: event.target.value })} /></label>
       <label>
@@ -1114,17 +1158,27 @@ export default function ProductionSejours() {
       <header className="dash-page-header-row">
         <div className="dash-page-header">
           <h1>Production de séjour</h1>
-          <p>Construis un séjour en simulation : semaines, capacité, RH, dépenses, marge, puis création de la fiche publique.</p>
+          <p>Prépare les idées de séjour et retrouve le calendrier des projets validés.</p>
         </div>
         <div className="accounting-actions">
-          <div className="production-view-switcher">
-            <button type="button" className={view === "plan" ? "is-active" : ""} onClick={() => setView("plan")}>Plan</button>
-            <button type="button" className={view === "seasons" ? "is-active" : ""} onClick={() => setView("seasons")}>Récap saisons</button>
-          </div>
-          <button type="button" className="dash-btn dash-btn-secondary" onClick={openCreateModal}>+ Nouveau séjour</button>
-          <button type="button" className="dash-btn" onClick={saveProduction}>Enregistrer</button>
+          {view !== "plan" && <button type="button" className="dash-btn dash-btn-primary" onClick={openCreateModal}>+ Nouvelle idée</button>}
+          {view !== "ideas" && <button type="button" className="dash-btn" disabled={savingPlan} onClick={() => saveProduction()}>Enregistrer</button>}
         </div>
       </header>
+      {view === "plan" ? (
+        <button type="button" className="mb-4 inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-[#9c2a59] hover:underline" disabled={savingPlan} onClick={() => setView(selectedIsValidated ? "seasons" : "ideas")}>
+          ← {selectedIsValidated ? "Récap saisons" : "Séjours en réflexion"}
+        </button>
+      ) : (
+        <nav className="production-view-switcher mb-5 w-fit max-w-full flex-wrap" aria-label="Vues de Production">
+          <button type="button" aria-current={view === "ideas" ? "page" : undefined} className={view === "ideas" ? "is-active" : ""} onClick={() => setView("ideas")}>
+            Séjours en réflexion <span className="ml-1 text-xs tabular-nums">{ideas.length}</span>
+          </button>
+          <button type="button" aria-current={view === "seasons" ? "page" : undefined} className={view === "seasons" ? "is-active" : ""} onClick={() => setView("seasons")}>
+            Récap saisons <span className="ml-1 text-xs tabular-nums">{validatedPlans.length}</span>
+          </button>
+        </nav>
+      )}
       {status && <p className="accounting-status" role="status">{status}</p>}
       {lifecycle && <StayLifecycleDialog request={lifecycle} onClose={() => setLifecycle(null)} onConfirm={confirmLifecycle} />}
 
@@ -1184,8 +1238,13 @@ export default function ProductionSejours() {
         document.body,
       )}
 
-      {view === "seasons" ? (
+      {view === "ideas" ? <ProductionIdeas plans={ideas} onOpen={openPlan} /> : view === "seasons" ? (
         <div className="production-seasons-recap">
+          <section>
+            <h2 className="text-xl font-bold text-[#24173D]">Séjours validés</h2>
+            <p className="mt-1 text-sm text-[#6b5c7b]">Le calendrier affiche les sessions dont les dates sont fixées.</p>
+          </section>
+          {!validatedPlans.length && <EmptyState title="Aucun séjour validé">Valide un plan depuis les séjours en réflexion pour le retrouver ici.</EmptyState>}
           {seasonGroups.map((group) => (
             <Fragment key={group.season}>
               <div className="production-season-card">
@@ -1310,13 +1369,17 @@ export default function ProductionSejours() {
             </Fragment>
           ))}
           {undatedPlans.length > 0 && (
-            <ProductionStayTable
-              title="Brouillons et sessions à dater"
-              rows={undatedPlans}
-              onUpdate={updatePlanById}
-              onOpen={openPlan}
-              onDelete={deletePlanById}
-            />
+            <section className="production-season-card">
+              <div className="production-season-head"><h3>Validés à dater</h3></div>
+              <ul className="divide-y divide-[#eee6f3]">
+                {undatedPlans.map(({ plan, count }) => (
+                  <li key={plan.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <button type="button" className="production-link-button" onClick={() => openPlan(plan.id)}>{plan.name || "Séjour sans nom"}</button>
+                    <span className="text-sm text-[#6b5c7b]">{count} session{count > 1 ? "s" : ""} à dater</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
       ) : !selectedPlan ? (
@@ -1327,18 +1390,18 @@ export default function ProductionSejours() {
           </div>
         </div>
       ) : (
-        <div className="production-main">
-          <div className="production-plan-switcher">
-            <label>
-              <span>Plan de production</span>
-              <select value={selectedPlan.id} onChange={(event) => setProduction((previous) => ({ ...previous, selectedPlanId: event.target.value }))}>
-                {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name || "Sans nom"} — {plan.stayCode || "Test"}</option>)}
-              </select>
-            </label>
-            <div className="production-plan-switcher-stats">
-              <span>{sessions.length} semaine{sessions.length > 1 ? "s" : ""}</span>
-              <span className={computed.margin >= 0 ? "production-margin-positive" : "production-margin-negative"}>{currency(computed.margin)}</span>
+        <fieldset disabled={savingPlan} className="production-main min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#e7dcec] bg-white p-4 shadow-sm sm:p-5">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="break-words text-xl font-bold text-[#24173D] sm:text-2xl">{selectedPlan.name || "Séjour sans nom"}</h2>
+                <Badge tone={selectedIsValidated ? "success" : "neutral"}>{selectedIsValidated ? "Validé en Production" : "En réflexion"}</Badge>
+              </div>
+              <p className="mt-1 text-sm text-[#6b5c7b]">{selectedIsValidated ? "Figure dans le récap saisons." : "Valide le plan quand tu veux l’ajouter au récap saisons."}</p>
             </div>
+            <button type="button" className={"dash-btn " + (selectedIsValidated ? "dash-btn-secondary" : "dash-btn-primary")} onClick={togglePlanningStatus}>
+              {selectedIsValidated ? "Remettre en réflexion" : "Valider le séjour"}
+            </button>
           </div>
 
           <nav className="production-tabs" aria-label="Sections production">
@@ -1511,16 +1574,16 @@ export default function ProductionSejours() {
               <div className="accounting-actions">
                 {linkedStay && stayVisibility(linkedStay) !== "archived" && (
                   <button type="button" className="dash-btn dash-btn-danger" onClick={() => setLifecycle({
-                    action: "archive", name: selectedPlan.name, planId: selectedPlan.id, stayId: selectedPlan.linkedStayId,
+                    action: "archive", name: selectedPlan.name, planId: selectedPlan.id, stayId: linkedStayId,
                     linked: true, canRemoveProduction: true,
                   })}>Archiver le séjour</button>
                 )}
                 <button type="button" className="dash-btn dash-btn-secondary" onClick={saveStayDraft} disabled={creatingStay}>
-                  {creatingStay ? "Enregistrement…" : selectedPlan.linkedStayId ? "Synchroniser la fiche" : "Créer une fiche brouillon"}
+                  {creatingStay ? "Enregistrement…" : linkedStayId ? "Synchroniser la fiche" : "Créer une fiche brouillon"}
                 </button>
                 <button type="button" className="dash-btn" disabled={creatingStay} onClick={() => setLifecycle({
                   action: "publish", name: selectedPlan.name, stay: linkedStay, dates: sessions, linked: true, canRemoveProduction: true,
-                })}>{selectedPlan.linkedStayId && stayVisibility(linkedStay) === "online" ? "Options de mise en ligne" : "Mettre en ligne"}</button>
+                })}>{linkedStay && stayVisibility(linkedStay) === "online" ? "Options de mise en ligne" : "Mettre en ligne"}</button>
               </div>
             </div>
             <div className="production-publish-grid">
@@ -1551,7 +1614,7 @@ export default function ProductionSejours() {
             </div>
             <p className="production-field-hint">La synchronisation reprend les dates et le prix du plan sur la fiche liée.</p>
           </section>
-        </div>
+        </fieldset>
       )}
     </div>
   );

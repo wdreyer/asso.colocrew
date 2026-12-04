@@ -80,8 +80,13 @@ export async function PATCH(request) {
           if (action === "archivePlan") return {};
           throw sessionError("Ce plan a été retiré de Production. Actualisez la page.", 409);
         }
-        const linked = validId(existing?.linkedStayId) ? stays.doc(existing.linkedStayId) : null;
-        const linkedSnapshot = linked ? await transaction.get(linked) : null;
+        let linkedSnapshot = validId(existing?.linkedStayId) ? await transaction.get(stays.doc(existing.linkedStayId)) : null;
+        if (existing && !linkedSnapshot?.exists) {
+          const { docs } = await transaction.get(stays.where("productionPlanId", "==", id).limit(2));
+          if (docs.length > 1) throw sessionError("Plusieurs fiches sont liées à ce plan.", 409);
+          linkedSnapshot = docs[0] || linkedSnapshot;
+        }
+        const linked = linkedSnapshot?.ref || null;
         if (action === "archivePlan") {
           if (!existing) return {};
           updatePlans(transaction, reportRef, production, archivePlans(plans, (plan) => plan.id === id));
@@ -91,7 +96,12 @@ export async function PATCH(request) {
 
         const ref = linked || newRef;
         const current = linkedSnapshot?.data();
-        const plan = normalizeProductionPlan({ ...body.plan, linkedStayId: ref.id, removedFromProduction: online && removeProduction === true });
+        const plan = normalizeProductionPlan({
+          ...body.plan,
+          linkedStayId: ref.id,
+          planningStatus: online ? "validated" : (existing?.planningStatus || ""),
+          removedFromProduction: online && removeProduction === true,
+        });
         const dates = publicationDates(plan, current);
         const status = current ? stayVisibility(current) : "draft";
         if (online || status === "online" || status === "offline") assertPublishable(dates, online);
@@ -143,11 +153,18 @@ export async function PATCH(request) {
         : status === "draft" || !stay.dates?.some(isDatedStaySession) ? "draft" : "offline";
       if (next === "online") assertPublishable(stay.dates, true);
       if (action === "offline" && status === "archived") throw sessionError("Restaurez d’abord cette fiche.", 409);
-      if (["archive", "publish"].includes(action) && removeProduction === true) {
+      if (action === "publish" || (action === "archive" && removeProduction === true)) {
         const production = (await transaction.get(reportRef)).data()?.production || {};
         const plans = Array.isArray(production.plans) ? production.plans : [];
         const matches = (plan) => plan.linkedStayId === stayId || (plan.id === stay.productionPlanId && !plan.linkedStayId);
-        if (plans.some(matches)) updatePlans(transaction, reportRef, production, archivePlans(plans, matches));
+        if (plans.some(matches)) {
+          const updated = action === "publish" ? plans.map((plan) => matches(plan) ? {
+            ...plan,
+            planningStatus: "validated",
+            removedFromProduction: plan.removedFromProduction === true || removeProduction === true,
+          } : plan) : archivePlans(plans, matches);
+          updatePlans(transaction, reportRef, production, updated);
+        }
       }
       const operational = next === "online" ? includeOperations !== false
         : action === "restore" ? false : undefined;
