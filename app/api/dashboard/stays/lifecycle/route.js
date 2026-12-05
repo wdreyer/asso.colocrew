@@ -1,11 +1,14 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
-import { PRODUCTION_REPORT_ID, normalizeProductionPlan, amount } from "@/src/lib/productionBudget";
+import { normalizeProductionPlan, amount } from "@/src/lib/productionBudget";
+import { PRODUCTION_PLANS } from "@/src/lib/productionPlansStore";
+import { getProductionPlan } from "@/src/lib/serverProductionPlans";
 import { requireDashboardSection } from "@/src/lib/serverAdminAuth";
 import { adminDb } from "@/src/lib/serverFirebase";
 import { sessionError, sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { isDatedStaySession, stayDateKey, stayInOperations, stayVisibility } from "@/src/lib/stayLifecycle";
 import { isUpcomingSession } from "@/src/lib/availability";
+import { assignSessionIds } from "@/src/lib/sessionCatalog";
 
 function validId(value) {
   return typeof value === "string" && /^[^/\\]{1,180}$/.test(value) && ![".", ".."].includes(value);
@@ -42,15 +45,11 @@ function visibilityPatch(status, includeOperations) {
   };
 }
 
-function updatePlans(transaction, reportRef, production, plans, selectedPlanId = production.selectedPlanId || "") {
-  transaction.set(reportRef, {
-    production: { ...production, plans, selectedPlanId },
-    updatedAt: FieldValue.serverTimestamp(),
-  }, { merge: true });
-}
-
-function archivePlans(plans, matches) {
-  return plans.map((plan) => matches(plan) ? { ...plan, removedFromProduction: true } : plan);
+/** Chaque plan a son document : la révision augmente à chaque écriture, pour détecter les modifications croisées. */
+function writePlan(transaction, ref, plan, previous) {
+  const next = { ...plan, revision: (Number(previous?.revision) || 0) + 1 };
+  transaction.set(ref, { ...next, updatedAt: FieldValue.serverTimestamp() });
+  return next;
 }
 
 export async function PATCH(request) {
@@ -64,7 +63,7 @@ export async function PATCH(request) {
     }
     const db = adminDb();
     const stays = db.collection(COLLECTIONS.SEJOURS);
-    const reportRef = db.collection(COLLECTIONS.ACCOUNTING_REPORTS).doc(PRODUCTION_REPORT_ID);
+    const planDocs = db.collection(PRODUCTION_PLANS);
 
     if (action === "syncProduction" || action === "archivePlan") {
       const id = action === "archivePlan" ? planId : body.plan?.id;
@@ -74,9 +73,7 @@ export async function PATCH(request) {
       const newRef = stays.doc();
 
       const result = await db.runTransaction(async (transaction) => {
-        const production = (await transaction.get(reportRef)).data()?.production || {};
-        const plans = Array.isArray(production.plans) ? production.plans : [];
-        const existing = plans.find((plan) => plan.id === id);
+        const { ref: planRef, plan: existing } = await getProductionPlan(transaction, db, id);
         if (existing?.removedFromProduction) {
           if (action === "archivePlan") return {};
           throw sessionError("Ce plan a été retiré de Production. Actualisez la page.", 409);
@@ -88,22 +85,26 @@ export async function PATCH(request) {
           linkedSnapshot = docs[0] || linkedSnapshot;
         }
         const linked = linkedSnapshot?.ref || null;
+        if (action === "syncProduction" && existing && Number(body.plan?.revision) !== existing.revision) {
+          throw sessionError("Ce plan vient d’être modifié par quelqu’un d’autre. Actualisez la page avant de synchroniser.", 409);
+        }
         if (action === "archivePlan") {
           if (!existing) return {};
-          updatePlans(transaction, reportRef, production, archivePlans(plans, (plan) => plan.id === id));
+          writePlan(transaction, planRef, { ...existing, removedFromProduction: true }, existing);
           if (archiveStay === true && linkedSnapshot?.exists) transaction.update(linked, visibilityPatch("archived"));
           return {};
         }
 
         const ref = linked || newRef;
         const current = linkedSnapshot?.data();
-        const plan = normalizeProductionPlan({
+        const plan = writePlan(transaction, planRef, normalizeProductionPlan({
           ...body.plan,
           linkedStayId: ref.id,
           planningStatus: online ? "validated" : (existing?.planningStatus || ""),
           removedFromProduction: online && removeProduction === true,
-        });
-        const dates = publicationDates(plan, current);
+        }), existing);
+        // Les sessions déjà sur la fiche gardent leur identifiant ; les nouvelles en reçoivent un.
+        const dates = assignSessionIds(ref.id, publicationDates(plan, current));
         const status = current ? stayVisibility(current) : "draft";
         if (prepare && status === "archived") throw sessionError("Restaurez d’abord cette fiche.", 409);
         const operational = stayInOperations(current);
@@ -137,8 +138,6 @@ export async function PATCH(request) {
             operationsEnabled: prepare || (online && includeOperations !== false),
           });
         }
-        const next = existing ? plans.map((item) => item.id === id ? plan : item) : [...plans, plan];
-        updatePlans(transaction, reportRef, production, next, id);
         return { stayId: ref.id, plan };
       });
       return sessionJson({ ok: true, ...result });
@@ -165,16 +164,18 @@ export async function PATCH(request) {
       if (next === "online") assertSessionDates(stay.dates, true);
       if (action === "offline" && status === "archived") throw sessionError("Restaurez d’abord cette fiche.", 409);
       if (action === "publish" || (action === "archive" && removeProduction === true)) {
-        const production = (await transaction.get(reportRef)).data()?.production || {};
-        const plans = Array.isArray(production.plans) ? production.plans : [];
-        const matches = (plan) => plan.linkedStayId === stayId || (plan.id === stay.productionPlanId && !plan.linkedStayId);
-        if (plans.some(matches)) {
-          const updated = action === "publish" ? plans.map((plan) => matches(plan) ? {
+        const linked = await transaction.get(planDocs.where("linkedStayId", "==", stayId));
+        const candidates = linked.docs.map((entry) => ({ ref: entry.ref, plan: { ...entry.data(), id: entry.id } }));
+        if (validId(stay.productionPlanId) && !candidates.some((entry) => entry.plan.id === stay.productionPlanId)) {
+          const keyed = await getProductionPlan(transaction, db, stay.productionPlanId);
+          if (keyed.plan && !keyed.plan.linkedStayId) candidates.push(keyed);
+        }
+        for (const { ref: planRef, plan } of candidates) {
+          writePlan(transaction, planRef, action === "publish" ? {
             ...plan,
             planningStatus: "validated",
             removedFromProduction: plan.removedFromProduction === true || removeProduction === true,
-          } : plan) : archivePlans(plans, matches);
-          updatePlans(transaction, reportRef, production, updated);
+          } : { ...plan, removedFromProduction: true }, plan);
         }
       }
       const operational = next === "online" ? includeOperations !== false

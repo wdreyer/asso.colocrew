@@ -1,8 +1,8 @@
 
 import { createHash } from "node:crypto";
-import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { reservationChildCount } from "@/src/lib/reservations";
-import { PRODUCTION_REPORT_ID, normalizeProductionPlan, computeProduction, computeProductionSession } from "@/src/lib/productionBudget";
+import { normalizeProductionPlan, computeProduction, computeProductionSession } from "@/src/lib/productionBudget";
+import { loadProductionPlans } from "@/src/lib/serverProductionPlans";
 import { sessionContractEntries } from "@/src/lib/serverSessionAssignments";
 import { sessionFamilyBookings } from "@/src/lib/serverChildDocuments";
 import { directionSession, isDirectionAssignment } from "@/src/lib/sessionOperations";
@@ -60,16 +60,15 @@ function sessionStaffing(session, entries) {
 
 export async function sessionBudgetProjection(access, assignments = sessionContractEntries(access)) {
   const { db, session, productionPlanId } = access;
-  const [bookings, report, entries] = await Promise.all([
+  const [bookings, plans, entries] = await Promise.all([
     sessionFamilyBookings(access, { includeArchived: access.archived }),
-    db.collection(COLLECTIONS.ACCOUNTING_REPORTS).doc(PRODUCTION_REPORT_ID).get(),
+    loadProductionPlans(db),
     assignments,
   ]);
   const confirmed = confirmedChildCount(bookings);
   const staffing = sessionStaffing(session, entries);
   const attendance = { confirmed, assignedAdults: staffing.count, people: confirmed + staffing.count };
-  const plans = report.data()?.production?.plans;
-  const datedPlans = (Array.isArray(plans) ? plans : [])
+  const datedPlans = plans
     .filter((plan) => Array.isArray(plan?.sessions) && plan.sessions.some((date) => String(date?.startDate || "").slice(0, 10) === session.startDate));
   const keyedPlan = datedPlans.find((plan) => productionPlanId && plan.id === productionPlanId
     && (!plan.linkedStayId || plan.linkedStayId === session.sejourId));

@@ -135,6 +135,11 @@ service cloud.firestore {
     match /accounting_reports/{id} {
       allow read, write: if hasSection(['finance', 'production']);
     }
+    // Un document par plan de production (avant : tous dans accounting_reports/colocrew-2026).
+    match /production_plans/{id} {
+      allow read: if hasSection(['finance', 'production']);
+      allow write: if hasSection(['production']);
+    }
     match /benevoles/{id} {
       allow create: if request.resource.data.status == 'new'
         && request.resource.data.keys().hasOnly(['firstName', 'lastName', 'phone', 'email', 'interests', 'availability', 'message', 'status', 'notes', 'source', 'createdAt', 'updatedAt']);

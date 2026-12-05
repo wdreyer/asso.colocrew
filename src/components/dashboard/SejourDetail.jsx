@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { addDoc, collection, doc, getDoc, getDocs, serverTimestamp, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import StayBudgetOverview from "@/src/components/dashboard/StayBudgetOverview";
 import { useAuth } from "@/src/contexts/AuthContext";
@@ -11,6 +11,8 @@ import { useToast } from "@/src/contexts/ToastContext";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { isDatedStaySession, stayInOperations, stayVisibility } from "@/src/lib/stayLifecycle";
+import { assignSessionIds } from "@/src/lib/sessionCatalog";
+import { updateSessionResource } from "@/src/lib/sessionOperationsClient";
 import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 
 /* ─── helpers ────────────────────────────────────────────────────────── */
@@ -255,8 +257,10 @@ export default function SejourDetail({ sejourId }) {
       try {
         const snap = await getDoc(doc(db, COLLECTIONS.SEJOURS, sejourId));
         if (!snap.exists()) { showToast("Séjour introuvable", "error"); router.push("/dashboard/sejours"); return; }
-        setStay(snap.data());
-        setForm(normalize(snap.data()));
+        // Chaque session reçoit son identifiant avant toute modification : il ne suivra pas un changement de date.
+        const data = { ...snap.data(), dates: assignSessionIds(sejourId, snap.data().dates) };
+        setStay(data);
+        setForm(normalize(data));
       } catch {
         showToast("Erreur de chargement", "error");
       } finally {
@@ -405,15 +409,34 @@ export default function SejourDetail({ sejourId }) {
     setSaving(true);
     try {
       if (isNew) {
-        const ref = await addDoc(collection(db, COLLECTIONS.SEJOURS), {
-          ...payload, status: "draft", isOnline: false, operationsEnabled: false, createdAt: serverTimestamp(),
+        const ref = doc(collection(db, COLLECTIONS.SEJOURS));
+        await setDoc(ref, {
+          ...payload, dates: assignSessionIds(ref.id, payload.dates),
+          status: "draft", isOnline: false, operationsEnabled: false, createdAt: serverTimestamp(),
         });
         showToast("Brouillon créé", "success");
         router.replace(`/dashboard/sejours/${ref.id}`);
       } else {
+        payload.dates = assignSessionIds(sejourId, payload.dates);
+        const dayOf = (value) => String(value || "").slice(0, 10);
+        const before = new Map((stay?.dates || []).filter((date) => date?.id).map((date) => [date.id, date]));
+        // Sessions dont le début ou la fin a changé : les dossiers et le plan de production suivent.
+        const followers = payload.dates
+          .filter((date) => before.has(date.id) && dayOf(before.get(date.id).startDate)
+            && (dayOf(before.get(date.id).startDate) !== dayOf(date.startDate) || dayOf(before.get(date.id).endDate) !== dayOf(date.endDate)))
+          .map((date) => ({ sessionId: date.id, previousStartDate: dayOf(before.get(date.id).startDate) }));
         await updateDoc(doc(db, COLLECTIONS.SEJOURS, sejourId), payload);
         setStay((previous) => ({ ...previous, ...payload }));
-        showToast("Séjour sauvegardé", "success");
+        if (followers.length) {
+          try {
+            const result = await updateSessionResource("/api/dashboard/stays/sessions-moved", { stayId: sejourId, moves: followers });
+            showToast(`Séjour sauvegardé · ${result.reservations || 0} dossier(s) mis à la nouvelle date`, "success");
+          } catch (error) {
+            showToast("Séjour sauvegardé, mais les dossiers n’ont pas suivi les nouvelles dates : " + (error.message || "réessayez"), "error");
+          }
+        } else {
+          showToast("Séjour sauvegardé", "success");
+        }
       }
     } catch {
       showToast("Erreur de sauvegarde", "error");

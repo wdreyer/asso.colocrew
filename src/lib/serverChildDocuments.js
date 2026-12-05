@@ -56,14 +56,17 @@ export async function bookingBelongsToSession(booking, { session, getCatalog }) 
   return matches.length === 1 && matches[0].id === session.id;
 }
 
-export async function sessionFamilyBookings(access, { statuses = ["validated"], includeArchived = access.office } = {}) {
+// Champs d'argent, lus seulement par le bureau (production) : jamais pour l'équipe ni la direction.
+const MONEY_FIELDS = ["finalPrice", "payment", "finance", "transport", "transportFee", "pricing"];
+
+export async function sessionFamilyBookings(access, { statuses = ["validated"], includeArchived = access.office, withMoney = false } = {}) {
   const { db, session } = access;
   const reservations = db.collection(COLLECTIONS.RESERVATIONS);
   const dateQuery = (field) => reservations.where(field, ">=", session.startDate).where(field, "<=", session.startDate + "\uf8ff");
   const queries = [reservations.where("sejour.sessionId", "==", session.id), dateQuery("sejour.startDate"), dateQuery("sejourStartDate")];
   const snapshots = await Promise.all(queries.map((query) => query
     .select("sejour", "sejourStartDate", "sejourName", "minor.children", "minor.numberOfChildren", "payment.childCount",
-      "child", "participant", "status", "archived", "numeroDeReservation").get()));
+      "child", "participant", "status", "archived", "numeroDeReservation", ...(withMoney ? MONEY_FIELDS : [])).get()));
   const unique = new Map(snapshots.flatMap((snapshot) => snapshot.docs.map((entry) => [entry.id, entry])));
   const entries = await Promise.all([...unique.values()].map(async (entry) => {
     const booking = entry.data();

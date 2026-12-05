@@ -5,6 +5,8 @@ import { collection, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setD
 import DataTable from "@/src/components/dashboard/ui/DataTable";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
+import { reservationMoney } from "@/src/lib/reservationMoney";
+import { seasonOfRecord, useSeasons } from "@/src/lib/seasons";
 
 const ACCOUNTING_DOC_ID = "colocrew-2026";
 const AUTOMATIC_SURPLUS_REPORTS = [
@@ -37,6 +39,9 @@ const STAY_LABELS = {
   "my-creative-surf-camp": "MCSC",
   "eaux-vives-creative-camp": "EVCC",
 };
+
+// Saison 2026 : chiffres rapprochés du classeur validé, avec sa synthèse enregistrée.
+const WORKBOOK_SEASON = "2026";
 
 const WEEK_LABELS = {
   "2026-07-06": "S1",
@@ -1240,12 +1245,14 @@ function canonicalStayName(value) {
 
 function mapFinance(snapshot) {
   const data = snapshot.data() || {};
-  const finance = data.finance || {};
   const legal = data.legal || {};
   const children = Array.isArray(data.minor?.children) ? data.minor.children : [];
   const startDate = String(data.sejour?.startDate || "").slice(0, 10);
-  const netAmount = amount(finance.netAmount);
-  const paidAmount = amount(finance.paidAmount);
+  // Même lecture que l'onglet Réservations : devis du dashboard, sinon bloc `finance` importé.
+  const money = reservationMoney(data);
+  const aidOf = (kinds) => money.funders.filter((funder) => kinds.includes(funder.kind)).reduce((sum, funder) => sum + funder.amount, 0);
+  const netAmount = money.family.amount;
+  const paidAmount = money.paid;
   const declaredChildren = Number(data.minor?.numberOfChildren);
   const childCount = children.length || (Number.isFinite(declaredChildren) && declaredChildren > 0 ? declaredChildren : 1);
 
@@ -1258,18 +1265,20 @@ function mapFinance(snapshot) {
     children: children.map((child) => `${child.firstName || ""} ${child.lastName || ""}`.trim()).filter(Boolean).join(", "),
     childCount,
     stay: STAY_LABELS[canonicalStayName(data.sejour?.name)] || canonicalStayName(data.sejour?.name) || "Non renseigné",
-    week: WEEK_LABELS[startDate] || startDate || "Non renseignée",
+    week: data.sejour?.week || WEEK_LABELS[startDate] || startDate || "Non renseignée",
+    season: seasonOfRecord(data),
     departureCity: data.transport?.departureCity || "",
     returnCity: data.transport?.returnCity || "",
-    stayAmount: amount(finance.stayAmount),
-    transportAmount: amount(finance.transportAmount),
-    grossAmount: amount(finance.grossAmount),
-    cafAidAmount: amount(finance.cafAidAmount),
+    stayAmount: money.stay,
+    transportAmount: money.transport,
+    grossAmount: money.total,
+    cafAidAmount: aidOf(["caf"]),
+    otherAidAmount: aidOf(["structure", "other"]),
     netAmount,
     paidAmount,
-    remainingAmount: Math.max(amount(finance.remainingAmount ?? netAmount - paidAmount), 0),
-    paymentProgress: netAmount > 0 ? Math.min(Math.round((paidAmount / netAmount) * 100), 100) : 0,
-    hasFinance: Boolean(data.finance),
+    remainingAmount: money.remaining,
+    familyRemainingAmount: money.family.remaining,
+    hasFinance: money.priced,
   };
 }
 
@@ -1308,11 +1317,13 @@ function summarize(rows, key) {
       transportAmount: 0,
       grossAmount: 0,
       cafAidAmount: 0,
+      otherAidAmount: 0,
       netAmount: 0,
       paidAmount: 0,
       remainingAmount: 0,
     };
     current.children += row.childCount;
+    current.otherAidAmount += row.otherAidAmount;
     current.stayAmount += row.stayAmount;
     current.transportAmount += row.transportAmount;
     current.grossAmount += row.grossAmount;
@@ -1335,13 +1346,14 @@ function SummaryTable({ title, firstColumn, rows }) {
             <tr>
               <th>{firstColumn}</th>
               <th>Enfants</th>
-              <th>CA séjour</th>
-              <th>CA transport</th>
-              <th>CA total</th>
+              <th>Prix séjour</th>
+              <th>Prix transport</th>
+              <th>Prix total</th>
               <th>CAF</th>
+              <th>Autres aides</th>
               <th>Part familles</th>
-              <th>Encaissé</th>
-              <th>Reste</th>
+              <th>Payé</th>
+              <th>Reste à payer</th>
             </tr>
           </thead>
           <tbody>
@@ -1353,6 +1365,7 @@ function SummaryTable({ title, firstColumn, rows }) {
                 <td>{currency(row.transportAmount)}</td>
                 <td><strong>{currency(row.grossAmount)}</strong></td>
                 <td>{currency(row.cafAidAmount)}</td>
+                <td>{currency(row.otherAidAmount)}</td>
                 <td>{currency(row.netAmount)}</td>
                 <td className="finance-paid">{currency(row.paidAmount)}</td>
                 <td className={row.remainingAmount > 0 ? "finance-due" : "finance-paid"}>
@@ -2061,11 +2074,18 @@ function FundingBreakdownEditor({ rows, details, onChange, onDetailsChange, onEx
 }
 
 export default function Finances() {
-  const [rows, setRows] = useState([]);
+  const { activeSeason, seasons } = useSeasons();
+  const [pickedSeason, setPickedSeason] = useState("");
+  const season = pickedSeason || activeSeason;
+  const [allRows, setAllRows] = useState([]);
+  const [savedSummary, setSummary] = useState(null);
+  const rows = useMemo(() => allRows.filter((row) => row.season === season
+    && (season !== WORKBOOK_SEASON || row.validationSource === "ete26_validated_workbook")), [allRows, season]);
+  const summary = season === WORKBOOK_SEASON ? savedSummary : null;
+  const seasonChoices = useMemo(() => [...new Set([...(seasons || []).map((entry) => entry.id), activeSeason, ...allRows.map((row) => row.season)].filter(Boolean))].sort(), [seasons, activeSeason, allRows]);
   const [transportFinance, setTransportFinance] = useState([]);
   const [staffContracts, setStaffContracts] = useState([]);
   const [onlineStays, setOnlineStays] = useState([]);
-  const [summary, setSummary] = useState(null);
   const [accounting, setAccounting] = useState(() => deepClone(DEFAULT_ACCOUNTING));
   const [accountingStatus, setAccountingStatus] = useState("");
   const [activeFinanceSection, setActiveFinanceSection] = useState("dashboard");
@@ -2084,11 +2104,7 @@ export default function Finances() {
           getDocs(collection(db, COLLECTIONS.SEJOURS)),
           getDoc(doc(db, COLLECTIONS.ACCOUNTING_REPORTS, ACCOUNTING_DOC_ID)),
         ]);
-        setRows(snapshot.docs.map(mapFinance).filter((row) =>
-          row.hasFinance
-          && row.status === "validated"
-          && row.validationSource === "ete26_validated_workbook",
-        ));
+        setAllRows(snapshot.docs.map(mapFinance).filter((row) => row.hasFinance && row.status === "validated"));
         setTransportFinance(transportsSnapshot.docs.map(mapTransportFinance));
         setStaffContracts(contractsSnapshot.docs.map((contract) => ({ id: contract.id, ...contract.data() })));
         setOnlineStays(onlineStaysSnapshot.docs.map((stay) => ({ id: stay.id, ...stay.data() })).sort((a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id), "fr")));
@@ -2109,12 +2125,14 @@ export default function Finances() {
           transport: result.transport + row.transportAmount,
           gross: result.gross + row.grossAmount,
           caf: result.caf + row.cafAidAmount,
+          otherAids: result.otherAids + row.otherAidAmount,
+          familyRemaining: result.familyRemaining + row.familyRemainingAmount,
           stayNet: result.stayNet + Math.max(row.stayAmount - row.cafAidAmount, 0),
           net: result.net + row.netAmount,
           paid: result.paid + row.paidAmount,
           remaining: result.remaining + row.remainingAmount,
         }),
-        { stay: 0, transport: 0, gross: 0, caf: 0, stayNet: 0, net: 0, paid: 0, remaining: 0 },
+        { stay: 0, transport: 0, gross: 0, caf: 0, otherAids: 0, familyRemaining: 0, stayNet: 0, net: 0, paid: 0, remaining: 0 },
       ),
     [rows],
   );
@@ -2123,9 +2141,10 @@ export default function Finances() {
     transportAmount: totals.transport,
     grossAmount: totals.gross,
     cafAidAmount: totals.caf,
+    otherAidAmount: totals.otherAids,
     familyAmount: totals.net,
     paidAmount: totals.paid,
-    familyRemainingAmount: totals.remaining,
+    familyRemainingAmount: totals.familyRemaining,
     provisionalGrossAmount: 0,
     provisionalEntries: 0,
   };
@@ -2327,13 +2346,13 @@ export default function Finances() {
   const exportCsv = () => {
     const headers = [
       "Référence", "Responsable", "Enfants", "Séjour", "Semaine",
-      "Séjour (€)", "Transport (€)", "Total brut (€)", "Aide CAF (€)",
-      "CA net (€)", "Réglé (€)", "Reste (€)",
+      "Prix séjour (€)", "Prix transport (€)", "Prix total (€)", "Aide CAF (€)", "Autres aides (€)",
+      "Part famille (€)", "Payé (€)", "Reste à payer (€)", "dont reste famille (€)",
     ];
     const lines = rows.map((row) => [
       row.reference, row.responsible, row.children, row.stay, row.week,
-      row.stayAmount, row.transportAmount, row.grossAmount, row.cafAidAmount,
-      row.netAmount, row.paidAmount, row.remainingAmount,
+      row.stayAmount, row.transportAmount, row.grossAmount, row.cafAidAmount, row.otherAidAmount,
+      row.netAmount, row.paidAmount, row.remainingAmount, row.familyRemainingAmount,
     ]);
     const csv = [headers, ...lines]
       .map((line) => line.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(";"))
@@ -2355,13 +2374,14 @@ export default function Finances() {
     { key: "week", label: "Semaine", filterable: true, filterLabel: "Toutes les semaines" },
     { key: "stayAmount", label: "Séjour", render: (row) => currency(row.stayAmount), sortValue: (row) => row.stayAmount },
     { key: "transportAmount", label: "Transport", render: (row) => currency(row.transportAmount), sortValue: (row) => row.transportAmount },
-    { key: "grossAmount", label: "Brut", render: (row) => currency(row.grossAmount), sortValue: (row) => row.grossAmount },
+    { key: "grossAmount", label: "Total", render: (row) => <strong>{currency(row.grossAmount)}</strong>, sortValue: (row) => row.grossAmount },
     { key: "cafAidAmount", label: "CAF", render: (row) => currency(row.cafAidAmount), sortValue: (row) => row.cafAidAmount },
-    { key: "netAmount", label: "CA net", render: (row) => <strong>{currency(row.netAmount)}</strong>, sortValue: (row) => row.netAmount },
-    { key: "paidAmount", label: "Réglé", render: (row) => currency(row.paidAmount), sortValue: (row) => row.paidAmount },
+    { key: "otherAidAmount", label: "Autres aides", render: (row) => currency(row.otherAidAmount), sortValue: (row) => row.otherAidAmount },
+    { key: "netAmount", label: "Part famille", render: (row) => currency(row.netAmount), sortValue: (row) => row.netAmount },
+    { key: "paidAmount", label: "Payé", render: (row) => currency(row.paidAmount), sortValue: (row) => row.paidAmount },
     {
       key: "remainingAmount",
-      label: "Reste",
+      label: "Reste à payer",
       render: (row) => <span className={row.remainingAmount > 0 ? "finance-due" : "finance-paid"}>{currency(row.remainingAmount)}</span>,
       sortValue: (row) => row.remainingAmount,
     },
@@ -2372,8 +2392,14 @@ export default function Finances() {
       <header className="dash-page-header-row">
         <div className="dash-page-header">
           <h1>Suivi financier</h1>
-          <p>Chiffre d’affaires, aides, encaissements et reste à percevoir.</p>
+          <p>Prix des séjours et des transports, aides, payé et reste à payer.</p>
         </div>
+        <label className="finance-season-picker">
+          <span>Saison</span>
+          <select className="dash-input" value={season} onChange={(event) => setPickedSeason(event.target.value)}>
+            {seasonChoices.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
         {activeFinanceSection === "dashboard" && (
           <button type="button" className="dash-btn" onClick={exportCsv} disabled={!rows.length}>
             Exporter les lignes CSV
@@ -2398,14 +2424,15 @@ export default function Finances() {
       {activeFinanceSection === "dashboard" && (
         <>
       <section className="finance-metrics">
-        <Metric label="CA séjours" value={displayed.stayAmount} tone="stay" detail="Prestations séjours, aides comprises" />
-        <Metric label="CA transport" value={displayed.transportAmount} tone="transport" detail="Transports facturés" />
+        <Metric label="Prix des séjours" value={displayed.stayAmount} tone="stay" detail="Hors transport, remises déduites" />
+        <Metric label="Prix des transports" value={displayed.transportAmount} tone="transport" detail="Transports facturés aux familles" />
         <Metric label="Billets transport" value={ticketTotals.cost} tone="warning" detail={`${ticketTotals.purchasedTickets}/${ticketTotals.tickets} billet(s) ajoutés`} />
         <Metric label="Marge transport" value={transportMargin} tone={transportMargin >= 0 ? "success" : "warning"} detail="CA transport - billets ajoutés" />
-        <Metric label="CA total inscriptions" value={displayed.grossAmount} tone="primary" detail="CA séjours + CA transport" />
-        <Metric label="Montant encaissé" value={displayed.paidAmount} tone="success" detail={`${displayed.familyAmount ? Math.round((displayed.paidAmount / displayed.familyAmount) * 100) : 0}% de la part familles`} />
-        <Metric label="Reste familles" value={displayed.familyRemainingAmount} tone="warning" detail="Après déduction des aides CAF" />
-        <Metric label="Aides CAF" value={displayed.cafAidAmount} tone="info" detail="Part du CA prise en charge par la CAF" />
+        <Metric label="Prix total" value={displayed.grossAmount} tone="primary" detail="Séjours + transports" />
+        <Metric label="Aides CAF / VACAF" value={displayed.cafAidAmount} tone="info" detail="Déduites du prix total" />
+        <Metric label="Autres aides" value={amount(displayed.otherAidAmount)} tone="info" detail="Structures, ASE, partenaires…" />
+        <Metric label="Payé" value={displayed.paidAmount} tone="success" detail="Familles et financeurs" />
+        <Metric label="Reste à payer familles" value={displayed.familyRemainingAmount} tone="warning" detail="Part famille non réglée" />
       </section>
 
       <section className="finance-breakdown">

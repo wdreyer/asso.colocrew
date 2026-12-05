@@ -25,7 +25,8 @@ import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { siblingDiscountFactor } from "@/src/lib/pricing";
 import { CAF_EMAIL_TEXT, CAF_EMAIL_SLOT, escapeEmailHtml, renderReservationEmailContent } from "@/src/lib/reservationEmailContent";
-import { DISCOUNT_REASONS, cafFieldsNeeded, calculateReservationQuote, discountLabel, quoteEmailVersion, quoteVersion, readReservationQuote } from "@/src/lib/reservationQuote";
+import { DISCOUNT_REASONS, FUNDER_KINDS, cafFieldsNeeded, calculateReservationQuote, discountLabel, funderLabel, quoteEmailVersion, quoteVersion, readFunders, readReservationQuote } from "@/src/lib/reservationQuote";
+import { FAMILY_FUNDER, reservationMoney } from "@/src/lib/reservationMoney";
 import { isArchivedRecord, seasonOfRecord, useSeasons } from "@/src/lib/seasons";
 import { formatDateRange, useSessionCatalog } from "@/src/lib/sessions";
 import {
@@ -796,6 +797,7 @@ function PanelSection({ icon, title, children, defaultOpen = true }) {
 /* ── Panel tabs ─────────────────────────────────────────────────────────── */
 
 function PanelInfoTab({ item }) {
+  const money = reservationMoney(item.raw);
   const paymentMethodLabel =
     item.paymentMethod === "CB" ? "Carte bancaire" :
     item.paymentMethod === "chequeVirement" ? "Chèque / Virement" :
@@ -863,21 +865,47 @@ function PanelInfoTab({ item }) {
         <InfoRow label="Frais transport" value={item.transportFee !== null ? fmtCur(item.transportFee) : "Inclus / Sur place"} />
       </PanelSection>
 
-      <PanelSection icon="💳" title="Paiement">
-        <InfoRow label="Mode" value={paymentMethodLabel} />
-        <InfoRow label="Statut" value={paymentStatusLabel} />
-        <InfoRow label="Acompte" value={item.depositPaid ? "Reçu" : null} />
-        {item.estimatedMin !== null && item.estimatedMax !== null && (
-          <InfoRow label="Estimation" value={
-            item.estimatedMin === item.estimatedMax
-              ? fmtCur(item.estimatedMin)
-              : `${fmtCur(item.estimatedMin)} – ${fmtCur(item.estimatedMax)}`
-          } />
+      <PanelSection icon="🏷️" title={money.priced ? "Prix" : "Prix (estimation, devis pas encore fait)"}>
+        {!money.priced && item.estimatedMin !== null && item.estimatedMax !== null && item.estimatedMin !== item.estimatedMax && (
+          <InfoRow label="Fourchette" value={`${fmtCur(item.estimatedMin)} – ${fmtCur(item.estimatedMax)}`} />
         )}
-        <InfoRow label="Prix final" value={fmtCur(item.finalPrice ?? item.requestedPrice)} accent />
+        <InfoRow label="Prix du séjour" value={fmtCur(money.stay)} />
+        {money.discount && <InfoRow label="dont remise" value={`${discountLabel(money.discount)} (− ${fmtCur(money.discount.amount)})`} />}
+        <InfoRow label="Prix du transport" value={fmtCur(money.transport)} />
+        <InfoRow label="Prix total" value={fmtCur(money.total)} accent />
         {item.insuranceFee > 0 && <InfoRow label="Assurance" value={fmtCur(item.insuranceFee)} />}
-        {item.alreadyPaid > 0 && <InfoRow label="Déjà payé" value={fmtCur(item.alreadyPaid)} />}
-        {item.remainingValue > 0 && <InfoRow label="Reste à payer" value={fmtCur(item.remainingValue)} accent />}
+      </PanelSection>
+
+      <PanelSection icon="💳" title={money.funders.length > 1 ? "Financement" : "Paiement"}>
+        {money.funders.length === 1 ? (
+          <>
+            <InfoRow label="Payé" value={fmtCur(money.paid)} />
+            <InfoRow label="Reste à payer" value={fmtCur(money.remaining)} accent={money.remaining > 0} />
+          </>
+        ) : (
+        <div className="rp-funding-table" role="table" aria-label="Répartition du financement">
+          <div className="rp-funding-row is-head" role="row">
+            <span role="columnheader">Qui paie</span><span role="columnheader">Part</span>
+            <span role="columnheader">Payé</span><span role="columnheader">Reste</span>
+          </div>
+          {money.funders.map((funder) => (
+            <div key={funder.id} className="rp-funding-row" role="row">
+              <span role="cell">{funder.label}</span><span role="cell">{fmtCur(funder.amount)}</span>
+              <span role="cell">{fmtCur(funder.paid)}</span>
+              <span role="cell" className={funder.remaining > 0 ? "is-due" : "is-done"}>{fmtCur(funder.remaining)}</span>
+            </div>
+          ))}
+          {money.funders.length > 1 && (
+            <div className="rp-funding-row is-total" role="row">
+              <span role="cell">Total</span><span role="cell">{fmtCur(money.total)}</span>
+              <span role="cell">{fmtCur(money.paid)}</span><span role="cell">{fmtCur(money.remaining)}</span>
+            </div>
+          )}
+        </div>
+        )}
+        <InfoRow label="Mode de paiement" value={paymentMethodLabel} />
+        <InfoRow label="Statut famille" value={paymentStatusLabel} />
+        <InfoRow label="Acompte" value={item.depositPaid ? "Reçu" : null} />
       </PanelSection>
 
       <details className="rp-raw-details">
@@ -911,7 +939,7 @@ function suiteEmailButton(href, label) {
 
 function buildSuiteEmailHtml({
   nom, sejour, ref, introText,
-  sejourPriceNum, transportAmountNum, cafEligible, cafAmountNum, resteACharge,
+  sejourPriceNum, transportAmountNum, totalNum, funders = [], resteACharge,
   alreadyPaid = 0, amountDueNow, discount,
   link, installmentsEnabled, installmentsCount, depositLink,
   priceDefined = true,
@@ -938,8 +966,9 @@ function buildSuiteEmailHtml({
       suiteEmailRow(discount ? "Prix du séjour avant remise" : "Prix du séjour", fmtCur(sejourPriceNum)),
       discount ? suiteEmailRow(escapeEmailHtml(discountLabel(discount)), "− " + fmtCur(discount.amount)) : "",
       suiteEmailRow("Transport", fmtCur(transportAmountNum)),
-      cafEligible ? suiteEmailRow("Pris en charge CAF", `− ${fmtCur(cafAmountNum)}`) : "",
-      suiteEmailRow("Reste à charge", fmtCur(resteACharge)),
+      suiteEmailRow("Prix total", fmtCur(totalNum)),
+      ...funders.map((funder) => suiteEmailRow("Pris en charge : " + escapeEmailHtml(funderLabel(funder)), `− ${fmtCur(funder.amount)}`)),
+      suiteEmailRow(funders.length ? "Reste à charge de la famille" : "Reste à charge", fmtCur(resteACharge)),
       alreadyPaid > 0 ? suiteEmailRow("Déjà réglé", `− ${fmtCur(alreadyPaid)}`) : "",
       suiteEmailRow("À régler maintenant", fmtCur(amountDueNow), { accent: true }),
     ].join("");
@@ -984,7 +1013,7 @@ function buildSuiteEmailHtml({
 
 function buildSuiteWhatsAppText({
   nom, sejour, ref, introText,
-  sejourPriceNum, transportAmountNum, cafEligible, cafAmountNum, resteACharge,
+  sejourPriceNum, transportAmountNum, totalNum, funders = [], resteACharge,
   alreadyPaid, amountDueNow, discount, link, installmentsEnabled, installmentsCount, depositLink, priceDefined,
 }) {
   const details = priceDefined ? [
@@ -992,8 +1021,9 @@ function buildSuiteWhatsAppText({
     `${discount ? "Séjour avant remise" : "Prix du séjour"} : ${fmtCur(sejourPriceNum)}`,
     discount && `${discountLabel(discount)} : − ${fmtCur(discount.amount)}`,
     `Transport : ${fmtCur(transportAmountNum)}`,
-    cafEligible && `Prise en charge CAF : − ${fmtCur(cafAmountNum)}`,
-    `Reste à charge : ${fmtCur(resteACharge)}`,
+    `Prix total : ${fmtCur(totalNum)}`,
+    ...funders.map((funder) => `Pris en charge (${funderLabel(funder)}) : − ${fmtCur(funder.amount)}`),
+    `${funders.length ? "Reste à charge de la famille" : "Reste à charge"} : ${fmtCur(resteACharge)}`,
     alreadyPaid > 0 && `Déjà réglé : ${fmtCur(alreadyPaid)}`,
     `À régler maintenant : ${fmtCur(amountDueNow)}`,
   ].filter(Boolean).join("\n") : `Votre réservation pour « ${sejour} » (réf. ${ref}).`;
@@ -1041,11 +1071,19 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
   const [discountValue, setDiscountValue] = useState(String(saved?.discount?.value ?? ""));
   const [discountReason, setDiscountReason] = useState(saved?.discount?.reason || "");
   const [discountDetail, setDiscountDetail] = useState(saved?.discount?.detail || "");
-  const [cafEligible, setCafEligible] = useState(item.cafEligible);
-  const [cafAmount, setCafAmount] = useState(String(item.cafAmount ?? ""));
-  const quote = calculateReservationQuote({ stay, transport, discountKind, discountValue, discountReason, discountDetail, cafEligible, cafAmount });
+  // Presque toujours : famille seule ou famille + CAF. Les autres financeurs restent une option discrète.
+  const [initialFunders] = useState(() => readFunders(item.raw?.payment).map((funder) => ({
+    ...funder, amount: String(funder.amount || ""), paid: funder.paid ? String(funder.paid) : "",
+  })));
+  const firstCaf = initialFunders.find((funder) => funder.kind === "caf");
+  const [caf, setCaf] = useState(() => firstCaf || { id: "caf", kind: "caf", label: "", amount: "", paid: "" });
+  const [others, setOthers] = useState(() => initialFunders.filter((funder) => funder !== firstCaf));
+  const funders = [caf, ...others];
+  const quote = calculateReservationQuote({ stay, transport, discountKind, discountValue, discountReason, discountDetail, funders });
   const paid = item.alreadyPaid || 0;
   const due = quote.error ? null : Math.max(Math.round((quote.familyTotal - paid) * 100) / 100, 0);
+  const updateOther = (id, field, value) => setOthers((list) => list.map((funder) => (funder.id === id ? { ...funder, [field]: value } : funder)));
+  const addOther = () => setOthers((list) => [...list, { id: `structure-${Date.now().toString(36)}`, kind: "structure", label: "", amount: "", paid: "" }]);
 
   const save = async (openEmail) => {
     if (quote.error || saving) return;
@@ -1058,8 +1096,9 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
         validatedPrice: quote.total,
         priceStatus: "validated",
         quote: breakdown,
-        cafEligible,
-        cafAmount: cafEligible ? quote.cafAmount : null,
+        funders: quote.funders,
+        cafEligible: quote.cafEligible,
+        cafAmount: quote.cafEligible ? quote.cafAmount : null,
         resteACharge: quote.familyTotal,
         remainingValue: due,
         paymentStatus,
@@ -1074,7 +1113,7 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
       const summary = [
         "Tarif validé à " + fmtCur(quote.total),
         quote.discount ? discountLabel(quote.discount) + " (− " + fmtCur(quote.discount.amount) + ")" : "",
-        cafEligible ? "Aide CAF " + fmtCur(quote.cafAmount) : "",
+        ...quote.funders.map((funder) => funderLabel(funder) + " " + fmtCur(funder.amount)),
       ].filter(Boolean).join(" · ");
 
       await saveReservationChange(item, {
@@ -1086,7 +1125,7 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
 
       onSave({
         ...item, raw, finalPrice: quote.total, totalPrice: quote.total, transportFee: quote.transport,
-        cafEligible, cafAmount: payment.cafAmount, resteACharge: quote.familyTotal,
+        cafEligible: payment.cafEligible, cafAmount: payment.cafAmount, resteACharge: quote.familyTotal,
         remainingValue: due, paymentStatus,
       });
       showToast("Tarif enregistré", "success");
@@ -1149,23 +1188,59 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
           }}>Appliquer la remise fratrie de {suggestedRate} %</button>
         )}
 
-        <label className="rp-price-calc-checkbox">
-          <input type="checkbox" checked={cafEligible} onChange={(e) => setCafEligible(e.target.checked)} />
-          Aide CAF confirmée
-        </label>
-        {cafEligible && <label className="rp-email-label">
-          <span>Montant de l’aide CAF (€)</span>
-          <input className="dash-input" type="number" min="0" step="0.01" value={cafAmount} onChange={(e) => setCafAmount(e.target.value)} />
-        </label>}
+        <div className="rp-price-calc-grid">
+          <label className="rp-email-label">
+            <span>Aide CAF / VACAF (€) <em className="rp-optional">vide si aucune</em></span>
+            <input className="dash-input" type="number" min="0" step="0.01" placeholder="0" value={caf.amount}
+              onChange={(e) => setCaf((current) => ({ ...current, amount: e.target.value }))} />
+          </label>
+          {Number(caf.amount) > 0 && (
+            <label className="rp-email-label">
+              <span>Déjà versée par la CAF (€)</span>
+              <input className="dash-input" type="number" min="0" step="0.01" placeholder="0" value={caf.paid}
+                onChange={(e) => setCaf((current) => ({ ...current, paid: e.target.value }))} />
+            </label>
+          )}
+        </div>
+
+        {others.map((funder) => (
+          <div key={funder.id} className="rp-funder-row">
+            <select className="dash-input" aria-label="Type de financeur" value={funder.kind} onChange={(e) => updateOther(funder.id, "kind", e.target.value)}>
+              {Object.entries(FUNDER_KINDS).filter(([key]) => key !== "caf" || funder.kind === "caf")
+                .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+            <input className="dash-input" aria-label="Nom du financeur" value={funder.label} maxLength={80} placeholder="Nom (ASE 93, foyer…)"
+              onChange={(e) => updateOther(funder.id, "label", e.target.value)} />
+            <input className="dash-input" aria-label="Participation en euros" type="number" min="0" step="0.01" placeholder="Part €" value={funder.amount}
+              onChange={(e) => updateOther(funder.id, "amount", e.target.value)} />
+            <input className="dash-input" aria-label="Déjà reçu en euros" type="number" min="0" step="0.01" placeholder="Reçu €" value={funder.paid}
+              onChange={(e) => updateOther(funder.id, "paid", e.target.value)} />
+            <button type="button" className="rp-funder-remove" aria-label={"Retirer " + funderLabel(funder)}
+              onClick={() => setOthers((list) => list.filter((entry) => entry.id !== funder.id))}>×</button>
+          </div>
+        ))}
+        <button type="button" className="rp-link-btn" onClick={addOther}>+ Autre financeur (structure, ASE, CE…)</button>
 
         {quote.error ? <p className="crm-text-warning" role="status">{quote.error}</p> : (
           <div className="rp-price-calc-summary" aria-live="polite">
-            {!!quote.discount && <div className="rp-price-calc-summary-row"><span>{discountLabel(quote.discount)}</span><span>− {fmtCur(quote.discount.amount)}</span></div>}
-            <div className="rp-price-calc-summary-row"><span>Total après remise</span><span>{fmtCur(quote.total)}</span></div>
-            {cafEligible && <div className="rp-price-calc-summary-row"><span>Aide CAF</span><span>− {fmtCur(quote.cafAmount)}</span></div>}
-            <div className="rp-price-calc-summary-row"><span>Reste à charge</span><span>{fmtCur(quote.familyTotal)}</span></div>
-            {paid > 0 && <div className="rp-price-calc-summary-row"><span>Déjà réglé</span><span>− {fmtCur(paid)}</span></div>}
-            <div className="rp-price-calc-summary-row is-total"><span>Reste à payer</span><span>{fmtCur(due)}</span></div>
+            <div className="rp-price-calc-summary-row"><span>Prix du séjour</span><span>{fmtCur(quote.netStayPrice)}</span></div>
+            {!!quote.discount && <div className="rp-price-calc-summary-row is-sub"><span>dont {discountLabel(quote.discount)}</span><span>− {fmtCur(quote.discount.amount)}</span></div>}
+            <div className="rp-price-calc-summary-row"><span>Prix du transport</span><span>{fmtCur(quote.transport)}</span></div>
+            <div className="rp-price-calc-summary-row is-total"><span>Prix total</span><span>{fmtCur(quote.total)}</span></div>
+            {quote.funders.length > 0 && <>
+              <div className="rp-price-calc-summary-head"><span>Qui paie</span><span>Part</span><span>Payé</span><span>Reste</span></div>
+              {quote.funders.map((funder) => (
+                <div key={funder.id} className="rp-price-calc-summary-row is-split">
+                  <span>{funderLabel(funder)}</span><span>{fmtCur(funder.amount)}</span><span>{fmtCur(funder.paid)}</span>
+                  <span>{fmtCur(Math.round((funder.amount - funder.paid) * 100) / 100)}</span>
+                </div>
+              ))}
+              <div className="rp-price-calc-summary-row is-split">
+                <span>Famille</span><span>{fmtCur(quote.familyTotal)}</span><span>{fmtCur(paid)}</span><span>{fmtCur(due)}</span>
+              </div>
+            </>}
+            {quote.funders.length === 0 && paid > 0 && <div className="rp-price-calc-summary-row"><span>Déjà payé</span><span>{fmtCur(paid)}</span></div>}
+            {quote.funders.length === 0 && <div className="rp-price-calc-summary-row"><span>Reste à payer</span><span>{fmtCur(due)}</span></div>}
           </div>
         )}
 
@@ -1206,8 +1281,8 @@ function MessageComposer({ item, onGoToTarif, onSent, initialTemplate, initialCh
   const transportAmountNum = saved?.transport || 0;
   const sejourPriceNum = saved?.baseStayPrice || 0;
   const discount = saved?.discount;
-  const cafEligible = Boolean(saved?.cafEligible);
-  const cafAmountNum = saved?.cafAmount || 0;
+  const totalNum = saved?.total || 0;
+  const funders = saved?.funders || [];
   const alreadyPaid = item.alreadyPaid || 0;
   const resteACharge = saved?.familyTotal || 0;
   const amountDueNow = Math.max(Number((resteACharge - alreadyPaid).toFixed(2)), 0);
@@ -1241,7 +1316,7 @@ function MessageComposer({ item, onGoToTarif, onSent, initialTemplate, initialCh
   // à rafraîchir manuellement — l'aperçu reflète toujours l'état courant.
   const quoteDetails = {
     nom, sejour: item.sejourName, ref: item.numeroDeReservation, introText,
-    sejourPriceNum, transportAmountNum, cafEligible, cafAmountNum, resteACharge,
+    sejourPriceNum, transportAmountNum, totalNum, funders, resteACharge,
     alreadyPaid, amountDueNow, discount,
     link: stripeLink, installmentsEnabled, installmentsCount: installmentsCountNum, depositLink,
     priceDefined: isPriceDefined,
@@ -1414,10 +1489,11 @@ function MessageComposer({ item, onGoToTarif, onSent, initialTemplate, initialCh
               <div className="rp-price-calc-summary-row"><span>{discount ? "Séjour avant remise" : "Prix du séjour"}</span><span>{fmtCur(sejourPriceNum)}</span></div>
               {discount && <div className="rp-price-calc-summary-row"><span>{discountLabel(discount)}</span><span>− {fmtCur(discount.amount)}</span></div>}
               <div className="rp-price-calc-summary-row"><span>Transport</span><span>{fmtCur(transportAmountNum)}</span></div>
-              {cafEligible && (
-                <div className="rp-price-calc-summary-row"><span>Pris en charge CAF</span><span>− {fmtCur(cafAmountNum)}</span></div>
-              )}
-              <div className="rp-price-calc-summary-row"><span>Reste à charge</span><span>{fmtCur(resteACharge)}</span></div>
+              <div className="rp-price-calc-summary-row"><span>Prix total</span><span>{fmtCur(totalNum)}</span></div>
+              {funders.map((funder) => (
+                <div key={funder.id} className="rp-price-calc-summary-row"><span>Pris en charge : {funderLabel(funder)}</span><span>− {fmtCur(funder.amount)}</span></div>
+              ))}
+              <div className="rp-price-calc-summary-row"><span>Reste à charge de la famille</span><span>{fmtCur(resteACharge)}</span></div>
               {alreadyPaid > 0 && (
                 <div className="rp-price-calc-summary-row"><span>Déjà réglé</span><span>− {fmtCur(alreadyPaid)}</span></div>
               )}
@@ -2086,7 +2162,8 @@ function EditTab({ item, onSave, trackActivity, checkCapacity }) {
       const alreadyPaid = Number(item.alreadyPaid || 0);
       const nextTransport = Number.isFinite(transportFee) && form.transportFee !== "" ? transportFee : null;
       const changedPrice = (hasFinalPrice ? finalPrice : null) !== (item.finalPrice || null) || (nextTransport || 0) !== (item.transportFee || 0);
-      const familyTotal = hasFinalPrice ? Math.max(Number((finalPrice - (item.cafAmount || 0)).toFixed(2)), 0) : null;
+      const aids = readFunders(item.raw?.payment).reduce((sum, funder) => sum + funder.amount, 0);
+      const familyTotal = hasFinalPrice ? Math.max(Number((finalPrice - aids).toFixed(2)), 0) : null;
       const remainingValue = hasFinalPrice ? (changedPrice ? Math.max(Number((familyTotal - alreadyPaid).toFixed(2)), 0) : item.remainingValue) : null;
       const changedCaf = {
         ...(form.cafOrSecu !== originalCaf.cafOrSecu ? { cafOrSecu: form.cafOrSecu } : {}),
@@ -2825,6 +2902,57 @@ const VIEWS = [
 const NO_SESSION = "__none__";
 
 /* Colonnes des listes de suivi (demandes, liste d'attente) ; les colonnes CRM n'apparaissent que là. */
+// Calculé une fois par version des données : une réservation modifiée reçoit un nouvel objet `raw`.
+const moneyCache = new WeakMap();
+function moneyOf(row) {
+  const raw = row.raw || {};
+  if (!moneyCache.has(raw)) moneyCache.set(raw, reservationMoney(raw));
+  return moneyCache.get(raw);
+}
+
+function MoneyCell({ value, estimate, strong }) {
+  return (
+    <span className={`res-money${strong ? " is-strong" : ""}${estimate ? " is-estimate" : ""}`}
+      title={estimate ? "Estimation : le devis n’est pas encore fait" : undefined}>
+      {estimate && value > 0 ? "≈ " : ""}{fmtCur(value)}
+    </span>
+  );
+}
+
+// Deux lectures des mêmes dossiers : l'argent (production, admin) ou les familles (direction, équipe), sans aucun montant.
+const TABLE_VIEWS = {
+  finance: { label: "Vue finances", columns: ["numeroDeReservation", "nom", "sessionLabel", "stayPrice", "transportPrice", "finalPrice", "aids", "familyShare", "alreadyPaid", "remainingValue", "status"] },
+  families: { label: "Vue familles", columns: ["numeroDeReservation", "nom", "email", "sessionLabel", "departureCity", "dateMs", "status"] },
+};
+const TABLE_VIEW_STORAGE_KEY = "colocrew.reservations.tableView";
+
+function MoneyTotals({ rows }) {
+  const totals = useMemo(() => {
+    const sum = { stay: 0, transport: 0, total: 0, aids: 0, family: 0, paid: 0, remaining: 0, estimates: 0 };
+    rows.forEach((row) => {
+      const money = moneyOf(row);
+      if (!money.priced) { sum.estimates += 1; return; }
+      sum.stay += money.stay; sum.transport += money.transport; sum.total += money.total;
+      sum.aids += money.aids; sum.family += money.family.amount; sum.paid += money.paid; sum.remaining += money.remaining;
+    });
+    return sum;
+  }, [rows]);
+  const items = [
+    ["Séjour", totals.stay], ["Transport", totals.transport], ["Total", totals.total],
+    ["Aides", totals.aids], ["Familles", totals.family], ["Payé", totals.paid], ["Reste à payer", totals.remaining],
+  ];
+  return (
+    <div className="res-money-totals" aria-label="Totaux des dossiers affichés">
+      {items.map(([label, value]) => (
+        <div key={label} className="res-money-total"><span>{label}</span><strong>{fmtCur(Math.round(value * 100) / 100)}</strong></div>
+      ))}
+      {totals.estimates > 0 && (
+        <p className="res-money-totals-note">{totals.estimates} dossier{totals.estimates > 1 ? "s" : ""} sans devis non compté{totals.estimates > 1 ? "s" : ""}.</p>
+      )}
+    </div>
+  );
+}
+
 const CRM_COLUMNS = ["crmStage", "crmLastContact", "crmNextAction", "crmOwner"];
 const FOLLOW_UP_COLUMNS = ["numeroDeReservation", "nom", "sessionLabel", ...CRM_COLUMNS, "finalPrice"];
 
@@ -2945,6 +3073,17 @@ export default function Reservations({ sessionScope } = {}) {
   const [loading, setLoading]           = useState(true);
   const [newSessionId, setNewSessionId] = useState(null); // null = modal closed
   const [pickedSeason, setPickedSeason] = useState("");
+  // Les réservations s'ouvrent sur l'argent ; la page d'une session, sur les familles. Le choix est mémorisé par écran.
+  const tableViewKey = TABLE_VIEW_STORAGE_KEY + (sessionScope ? ".session" : "");
+  const [tableView, setTableView] = useState(sessionScope ? "families" : "finance");
+  useEffect(() => {
+    const stored = window.localStorage.getItem(tableViewKey);
+    if (Object.hasOwn(TABLE_VIEWS, stored || "")) setTableView(stored);
+  }, [tableViewKey]);
+  const chooseTableView = (next) => {
+    setTableView(next);
+    try { window.localStorage.setItem(tableViewKey, next); } catch { /* navigation privée */ }
+  };
   const { showToast } = useToast();
   const { currentUser } = useAuth();
   const { activeSeason, archivedSeasons, seasons } = useSeasons();
@@ -3252,43 +3391,64 @@ export default function Reservations({ sessionScope } = {}) {
       },
     },
     {
+      key: "stayPrice",
+      label: "Prix séjour",
+      sortValue: row => moneyOf(row).stay,
+      render: row => <MoneyCell value={moneyOf(row).stay} estimate={!moneyOf(row).priced} />,
+    },
+    {
+      key: "transportPrice",
+      label: "Prix transport",
+      sortValue: row => moneyOf(row).transport,
+      render: row => <MoneyCell value={moneyOf(row).transport} estimate={!moneyOf(row).priced} />,
+    },
+    {
       key: "finalPrice",
-      label: "Prix",
-      sortValue: row => row.finalPrice ?? row.requestedPrice ?? -1,
-      render: row => (
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 13 }}>{fmtCur(row.finalPrice ?? row.requestedPrice)}</div>
-          {row.finalPrice !== null && row.requestedPrice !== null && row.finalPrice !== row.requestedPrice && (
-            <div style={{ fontSize: 11, color: "var(--dash-muted)", textDecoration: "line-through" }}>{fmtCur(row.requestedPrice)}</div>
-          )}
-        </div>
-      ),
+      label: "Prix total",
+      sortValue: row => moneyOf(row).total,
+      render: row => <MoneyCell value={moneyOf(row).total} estimate={!moneyOf(row).priced} strong />,
+    },
+    {
+      key: "aids",
+      label: "Aides",
+      sortValue: row => moneyOf(row).aids,
+      render: row => {
+        const aids = moneyOf(row).funders.filter((funder) => funder.kind !== FAMILY_FUNDER);
+        if (!aids.length) return <span className="res-money-muted">—</span>;
+        return (
+          <div className="res-money-cell" title={aids.map((funder) => `${funder.label} : ${fmtCur(funder.amount)}`).join("\n")}>
+            <strong>{fmtCur(moneyOf(row).aids)}</strong>
+            <span>{aids.map((funder) => funder.label).join(" · ")}</span>
+          </div>
+        );
+      },
+    },
+    {
+      key: "familyShare",
+      label: "Part famille",
+      sortValue: row => moneyOf(row).family.amount,
+      render: row => <MoneyCell value={moneyOf(row).family.amount} estimate={!moneyOf(row).priced} />,
     },
     {
       key: "alreadyPaid",
       label: "Payé",
-      sortValue: row => Number(row.alreadyPaid || 0),
+      sortValue: row => moneyOf(row).paid,
       render: row => (
-        <span style={{ fontWeight: 700, fontSize: 12, color: Number(row.alreadyPaid || 0) > 0 ? "#15803d" : "var(--dash-muted)" }}>
-          {fmtCur(Number(row.alreadyPaid || 0))}
-        </span>
+        <span className={`res-money-paid${moneyOf(row).paid > 0 ? " is-positive" : ""}`}>{fmtCur(moneyOf(row).paid)}</span>
       ),
     },
     {
       key: "remainingValue",
-      label: "Restant",
-      sortValue: row => {
-        const base = row.resteACharge ?? row.finalPrice ?? row.totalPrice ?? 0;
-        const remaining = row.remainingValue ?? Math.max(Number(base || 0) - Number(row.alreadyPaid || 0), 0);
-        return Number(remaining || 0);
-      },
+      label: "Reste à payer",
+      sortValue: row => moneyOf(row).remaining,
       render: row => {
-        const base = row.resteACharge ?? row.finalPrice ?? row.totalPrice ?? 0;
-        const remaining = row.remainingValue ?? Math.max(Number(base || 0) - Number(row.alreadyPaid || 0), 0);
+        const money = moneyOf(row);
+        const fromAids = Math.round((money.remaining - money.family.remaining) * 100) / 100;
         return (
-          <span style={{ fontWeight: 800, fontSize: 12, color: Number(remaining || 0) > 0 ? "#b45309" : "#15803d" }}>
-            {fmtCur(remaining)}
-          </span>
+          <div className="res-money-cell">
+            <strong className={money.remaining > 0 ? "is-due" : "is-done"}>{fmtCur(money.remaining)}</strong>
+            {fromAids > 0 && <span>dont aides {fmtCur(fromAids)}</span>}
+          </div>
         );
       },
     },
@@ -3526,11 +3686,25 @@ export default function Reservations({ sessionScope } = {}) {
                 onCreate={(sessionId) => setNewSessionId(sessionId)}
               />
             ) : (
+              <>
+              {!isFollowUpView && (
+                <div className="res-table-views">
+                  <div className="dash-subtabs" role="group" aria-label="Colonnes affichées">
+                    {Object.entries(TABLE_VIEWS).map(([key, entry]) => (
+                      <button key={key} type="button" aria-pressed={tableView === key}
+                        className={`dash-subtab${tableView === key ? " is-active" : ""}`} onClick={() => chooseTableView(key)}>
+                        {entry.label}
+                      </button>
+                    ))}
+                  </div>
+                  {tableView === "finance" && <MoneyTotals rows={viewItems} />}
+                </div>
+              )}
               <DataTable
-                key={isFollowUpView ? "follow-up" : "files"}
+                key={isFollowUpView ? "follow-up" : "files-" + tableView}
                 columns={isFollowUpView
                   ? columns.filter((column) => FOLLOW_UP_COLUMNS.includes(column.key))
-                  : columns.filter((column) => !CRM_COLUMNS.includes(column.key))}
+                  : TABLE_VIEWS[tableView].columns.map((key) => columns.find((column) => column.key === key)).filter(Boolean)}
                 data={viewItems}
                 searchableKeys={["nom","email","childName","sejourName","departureCity","returnCity","numeroDeReservation","week"]}
                 defaultSortKey={isFollowUpView ? "crmNextAction" : "numeroDeReservation"}
@@ -3539,6 +3713,7 @@ export default function Reservations({ sessionScope } = {}) {
                 emptyLabel={isFollowUpView && crmFilter !== "all" ? "Aucune demande pour ce filtre." : emptyLabels[view] || "Aucune réservation."}
                 toolsInline
               />
+              </>
             )}
           </div>
         </div>

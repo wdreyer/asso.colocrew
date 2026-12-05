@@ -6,7 +6,7 @@ import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { buildSessionCatalog } from "./sessionCatalog";
 
-export { buildSessionCatalog, formatDateRange, parseSessionId, sejourCode, sessionIdFor, travelDaysFor } from "./sessionCatalog";
+export { assignSessionIds, buildSessionCatalog, formatDateRange, parseSessionId, sejourCode, sessionIdFor, sessionIdOf, travelDaysFor } from "./sessionCatalog";
 
 /**
  * Live session catalog. Pass a season to keep only its sessions; omit it to get every season
