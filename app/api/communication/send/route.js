@@ -1,3 +1,4 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { withDashboardAccess } from "@/src/lib/serverAdminAuth";
 import { prepareReservationMail, sendReservationMail } from "@/src/lib/reservationMailHistory";
 import fs from "fs/promises";
@@ -211,7 +212,10 @@ async function parseSendRequest(request) {
 
 async function handlePOST(request, _context, actor) {
   try {
-    const { reservationId, requestId, template, to, subject, html, from_name, from_email, includeDecharge, convocData, uploadedAttachments = [] } = await parseSendRequest(request);
+    const { reservationId, reservationIds, requestId, template, to, subject, html, from_name, from_email, includeDecharge, convocData, uploadedAttachments = [] } = await parseSendRequest(request);
+    // Un envoi à une famille peut couvrir plusieurs réservations (fratrie) : chacune garde l'email dans son historique.
+    const historyIds = [...new Set([reservationId, ...(Array.isArray(reservationIds) ? reservationIds : [])].filter((id) => typeof id === "string" && id))];
+    if (historyIds.length > 10) return Response.json({ error: "Trop de réservations pour un seul envoi." }, { status: 400 });
 
     if (!to || !subject || !html) {
       return Response.json({ error: "Paramètres manquants (to, subject, html)" }, { status: 400 });
@@ -249,10 +253,10 @@ async function handlePOST(request, _context, actor) {
       });
     }
 
-    const operation = reservationId ? await prepareReservationMail({
-      reservationId, requestId, actor, to, subject, html, template: String(template || "").slice(0, 120),
+    const [operation, ...others] = await Promise.all(historyIds.map((id) => prepareReservationMail({
+      reservationId: id, requestId, actor, to, subject, html, template: String(template || "").slice(0, 120),
       attachments: attachments.map(({ filename }) => filename),
-    }) : null;
+    })));
     const mail = {
       from: `"${from_name || "ColoCrew"}" <${from_email || "contact@colocrew.com"}>`,
       to,
@@ -260,7 +264,20 @@ async function handlePOST(request, _context, actor) {
       html,
       attachments: attachments.length ? attachments : undefined,
     };
-    return await sendReservationMail(operation, () => transporter.sendMail(mail), () => transporter.sendMail({
+    // Les autres réservations de la famille suivent le sort de l'envoi, sans bloquer l'email.
+    const markOthers = (fields) => Promise.all(others.map((other) => other?.entry?.update(fields)))
+      .catch((error) => console.error("Historique des autres réservations indisponible", error));
+    const send = async () => {
+      try {
+        const info = await transporter.sendMail(mail);
+        await markOthers({ delivery: "sent", createdAt: FieldValue.serverTimestamp() });
+        return info;
+      } catch (error) {
+        await markOthers({ delivery: "failed" });
+        throw error;
+      }
+    };
+    return await sendReservationMail(operation || null, send, () => transporter.sendMail({
       ...mail, to: "contact@colocrew.com", subject: `[COPIE ADMIN] ${subject}`,
     }));
   } catch (error) {

@@ -67,6 +67,12 @@ function useTransportCalendar() {
 
 /* Utilities */
 
+/** Champs d'envoi qui inscrivent la convocation dans l'historique de chaque réservation de la famille. */
+function convocationHistory(reservationIds, template) {
+  const ids = [...new Set((reservationIds || []).filter(Boolean))];
+  return ids.length ? { reservationIds: ids, requestId: crypto.randomUUID(), template } : {};
+}
+
 /** Strips week/route info from sejourName: "Été - S1 - Convoi Sud" -> "Été" */
 function shortSejourName(name) {
   if (!name || name === "") return name;
@@ -6728,7 +6734,10 @@ function ConvocationsTab({ transports, reservations, staffMembers = [], staffCon
     const resp = await dashboardFetch("/api/communication/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: destinationEmail, subject, html, from_name: "ColoCrew", from_email: "contact@colocrew.com", includeDecharge: true }),
+      body: JSON.stringify({
+        to: destinationEmail, subject, html, from_name: "ColoCrew", from_email: "contact@colocrew.com", includeDecharge: true,
+        ...convocationHistory(passengers.map((p) => p.reservationId), reminder ? "Rappel convocation transport" : "Convocation transport"),
+      }),
     });
     if (!resp.ok) { const t = await resp.text(); throw new Error(t || `HTTP ${resp.status}`); }
     const ids = passengers.map((p) => p.reservationId);
@@ -6754,13 +6763,16 @@ function ConvocationsTab({ transports, reservations, staffMembers = [], staffCon
     const wi = reservation.weekInfo || selectedPeriod;
     const sejourReal = reservation.sejourName && reservation.sejourName !== "-" ? shortSejourName(reservation.sejourName) : "Séjour ColoCrew";
     const subject = `${reminder ? `Rappel ${reminderLabel} — ` : ""}Convocation sur place — ${sejourReal}${wi ? ` (${wi.dates})` : ""}`;
+    const ids = reservation._reservationIds?.length ? reservation._reservationIds : [reservation.id];
     const resp = await dashboardFetch("/api/communication/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: destinationEmail, subject, html, from_name: "ColoCrew", from_email: "contact@colocrew.com", includeDecharge: true }),
+      body: JSON.stringify({
+        to: destinationEmail, subject, html, from_name: "ColoCrew", from_email: "contact@colocrew.com", includeDecharge: true,
+        ...convocationHistory(ids, reminder ? "Rappel convocation sur place" : "Convocation sur place"),
+      }),
     });
     if (!resp.ok) { const text = await resp.text(); throw new Error(text || `HTTP ${resp.status}`); }
-    const ids = reservation._reservationIds?.length ? reservation._reservationIds : [reservation.id];
     if (reminder) await markReminderSent(ids);
     else await markAllSent(ids);
   }, [customIntro, getOnSiteConfig, getAnimForOnSite, markAllSent, markReminderSent, selectedWeek, selectedPeriod, emailsFor]);
@@ -6776,13 +6788,16 @@ function ConvocationsTab({ transports, reservations, staffMembers = [], staffCon
     const html = buildConvocEmailHtml(trip, merged, rdvInfo, transports, lastMinuteMessage, animInfo, convocSettings);
     const sejourReal = (primary.sejourName && primary.sejourName !== "-") ? primary.sejourName : shortSejourName(trip.sejourName);
     const subject = `IMPORTANT - Nouvelle convocation transport - ${sejourReal} - ${fmtDateLong(trip.date)}`;
+    const ids = passengers.map((passenger) => passenger.reservationId).filter(Boolean);
     const resp = await dashboardFetch("/api/communication/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: destinationEmail, subject, html, from_name: "ColoCrew", from_email: "contact@colocrew.com", includeDecharge: true }),
+      body: JSON.stringify({
+        to: destinationEmail, subject, html, from_name: "ColoCrew", from_email: "contact@colocrew.com", includeDecharge: true,
+        ...convocationHistory(ids, "Nouvelle convocation (dernière minute)"),
+      }),
     });
     if (!resp.ok) { const text = await resp.text(); throw new Error(text || `HTTP ${resp.status}`); }
-    const ids = passengers.map((passenger) => passenger.reservationId).filter(Boolean);
     await Promise.all(ids.map((id) => updateDoc(doc(db, COLLECTIONS.RESERVATIONS, id), {
       lastMinuteConvocationSentAt: serverTimestamp(),
       lastMinuteConvocationTripId: trip.id,
