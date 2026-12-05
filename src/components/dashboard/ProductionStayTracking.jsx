@@ -55,9 +55,63 @@ function salesLabel(session, count, loading) {
     <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-xs tabular-nums text-[#514361]">
       <dt>Séjour</dt><dd className="text-right font-bold text-[#24173D]">{currency(sales.stay)}</dd>
       <dt>Transport</dt><dd className="text-right font-bold text-[#24173D]">{currency(sales.transport)}</dd>
-      {sales.travelers > 0 && <dd className="col-span-2 text-[#6b5c7b]">{sales.travelers} enfant{sales.travelers > 1 ? "s" : ""} transporté{sales.travelers > 1 ? "s" : ""}</dd>}
       {sales.unpriced > 0 && <dd className="col-span-2 text-[#b45309]">{sales.unpriced} dossier{sales.unpriced > 1 ? "s" : ""} sans devis</dd>}
     </dl>
+  );
+}
+
+/** Transport vendu (inscriptions validées) : total du séjour, puis par ville. */
+function TransportByStay({ groups, counts, loading }) {
+  const stays = groups.map(({ plan, rows }) => {
+    const byCity = new Map();
+    let total = 0;
+    for (const { session } of rows) {
+      const sales = session && counts?.[session.id]?.sales;
+      if (!sales) continue;
+      total += sales.transport;
+      for (const [city, entry] of Object.entries(sales.byCity || {})) {
+        const current = byCity.get(city) || { amount: 0, children: 0 };
+        byCity.set(city, { amount: current.amount + entry.amount, children: current.children + entry.children });
+      }
+    }
+    const cities = [...byCity.entries()].map(([city, entry]) => ({ city, ...entry })).sort((a, b) => b.amount - a.amount || a.city.localeCompare(b.city, "fr"));
+    return { plan, total: Math.round(total * 100) / 100, cities, hasSessions: rows.some(({ session }) => session) };
+  }).filter(({ hasSessions }) => hasSessions);
+  if (!stays.length) return null;
+
+  return (
+    <section className="mt-5 min-w-0 rounded-2xl border border-[#e7dcec] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="production-transport-title">
+      <h2 id="production-transport-title" className="text-lg font-bold text-[#24173D]">Transport par séjour</h2>
+      <p className="mt-1 text-sm text-[#6b5c7b]">Montants transport des inscriptions validées. Un aller et un retour par deux villes différentes comptent pour moitié dans chacune.</p>
+      {loading ? <p className="mt-3 text-sm text-[#6b5c7b]">Chargement…</p> : (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {stays.map(({ plan, total, cities }) => (
+            <article key={plan.id} className="rounded-xl border border-[#eee6f3] bg-[#fdfafd] p-4">
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="break-words font-bold text-[#24173D]">{plan.name || "Séjour sans nom"}</h3>
+                <strong className="whitespace-nowrap tabular-nums text-[#9c2a59]">{currency(total)}</strong>
+              </div>
+              {cities.length ? (
+                <table className="mt-3 w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-[#6b5c7b]"><th className="pb-1 font-bold">Ville</th><th className="pb-1 text-right font-bold">Enfants</th><th className="pb-1 text-right font-bold">Transport</th></tr>
+                  </thead>
+                  <tbody>
+                    {cities.map(({ city, amount, children }) => (
+                      <tr key={city} className="border-t border-[#eee6f3]">
+                        <td className="py-1.5 pr-2">{city}</td>
+                        <td className="py-1.5 text-right tabular-nums">{children}</td>
+                        <td className="py-1.5 text-right font-bold tabular-nums">{currency(amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : <p className="mt-2 text-sm text-[#6b5c7b]">Aucun transport vendu pour l’instant.</p>}
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -105,6 +159,7 @@ export default function ProductionStayTracking({ plans, staysByPlan, catalog, ca
   const cell = "border-b border-[#eee6f3] px-4 py-3 align-top text-sm text-[#24173D]";
 
   return (
+    <>
     <section className="min-w-0 overflow-hidden rounded-2xl border border-[#e7dcec] bg-white shadow-sm" aria-labelledby="production-tracking-title">
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
         <div>
@@ -170,5 +225,7 @@ export default function ProductionStayTracking({ plans, staysByPlan, catalog, ca
         </table>
       </div>
     </section>
+    <TransportByStay groups={groups} counts={results.counts} loading={loading} />
+    </>
   );
 }

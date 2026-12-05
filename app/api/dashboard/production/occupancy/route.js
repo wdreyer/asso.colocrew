@@ -9,6 +9,22 @@ import { adminDb } from "@/src/lib/serverFirebase";
 import { sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { buildSessionCatalog } from "@/src/lib/sessionCatalog";
 
+/**
+ * Montant transport d'une inscription rangé par ville. Un aller et un retour par deux villes différentes
+ * comptent pour moitié dans chacune, comme le prix affiché aux familles (moyenne des deux gares).
+ */
+function addTransportByCity(byCity, booking, fee) {
+  const departure = String(booking.transport?.departureCity || booking.transport?.stationName || "").trim();
+  const back = String(booking.transport?.returnCity || "").trim();
+  const cities = back && departure && back.toLowerCase() !== departure.toLowerCase() ? [departure, back] : [departure || back || "Ville non renseignée"];
+  const children = reservationChildCount(booking);
+  for (const city of cities) {
+    const entry = byCity[city] ||= { amount: 0, children: 0 };
+    entry.amount = Math.round((entry.amount + fee / cities.length) * 100) / 100;
+    entry.children += children;
+  }
+}
+
 export async function GET(request) {
   try {
     await requireDashboardSection(request, ["production"]);
@@ -31,7 +47,7 @@ export async function GET(request) {
       });
       const totals = { validated: 0, waitlist: 0 };
       // Ventes des inscriptions validées : séjour et transport séparés, pour la production.
-      const sales = { stay: 0, transport: 0, priced: 0, unpriced: 0, travelers: 0 };
+      const sales = { stay: 0, transport: 0, priced: 0, unpriced: 0, byCity: {} };
       for (const entry of bookings) {
         const booking = entry.data();
         const status = normalizeReservationStatus(booking.status);
@@ -42,7 +58,7 @@ export async function GET(request) {
         sales.priced += 1;
         sales.stay += money.stay;
         sales.transport += money.transport;
-        if (money.transport > 0) sales.travelers += reservationChildCount(booking);
+        if (money.transport > 0) addTransportByCity(sales.byCity, booking, money.transport);
       }
       sales.stay = Math.round(sales.stay * 100) / 100;
       sales.transport = Math.round(sales.transport * 100) / 100;

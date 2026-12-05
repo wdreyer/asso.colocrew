@@ -20,7 +20,7 @@ import {
   PRODUCTION_REPORT_ID, PRODUCTION_UNITS, DEFAULT_PRODUCTION_EXPENSES,
   amount, currency, deepClone, daysBetween, addDays,
   normalizeProductionExpense, normalizeProductionPlan, computeProduction, computeProductionSession,
-  computeProductionTransport, sessionChildCount,
+  sessionChildCount,
 } from "@/src/lib/productionBudget";
 
 /* ─── KPI icon SVGs ──────────────────────────────────────────────────── */
@@ -61,7 +61,6 @@ const PRODUCTION_TABS = [
   { key: "expenses", label: "Tableau dépenses" },
   { key: "summary", label: "Synthèse" },
   { key: "profitability", label: "Rentabilité" },
-  { key: "transport", label: "Transport" },
   { key: "publish", label: "Fiche et publication" },
 ];
 
@@ -268,7 +267,6 @@ function ProductionStayTable({ title, rows, onUpdate, onOpen, onDelete }) {
                 <th>Dépenses séjour</th>
                 <th>Marge séjour</th>
                 <th>Taux</th>
-                <th>Marge transport</th>
                 <th>Statut</th>
                 <th></th>
                 <th></th>
@@ -280,14 +278,12 @@ function ProductionStayTable({ title, rows, onUpdate, onOpen, onDelete }) {
                 const sessionComputations = planSessions.map(({ session, index }) => ({
                   session, index,
                   computed: computeProductionSession(plan, session),
-                  transport: computeProductionTransport(plan, sessionChildCount(plan, session)),
                 }));
-                const totals = sessionComputations.reduce((sum, { computed, transport }) => ({
+                const totals = sessionComputations.reduce((sum, { computed }) => ({
                   revenue: sum.revenue + computed.revenue,
                   expenses: sum.expenses + computed.totalExpenses,
                   children: sum.children + computed.childCount,
-                  transportMargin: sum.transportMargin + transport.margin,
-                }), { revenue: 0, expenses: 0, children: 0, transportMargin: 0 });
+                }), { revenue: 0, expenses: 0, children: 0 });
                 const { revenue: totalRevenue, expenses: totalExpenses, children: totalChildren } = totals;
                 const totalMargin = totalRevenue - totalExpenses;
                 const totalMarginRate = totalRevenue > 0 ? (totalMargin / totalRevenue) * 100 : 0;
@@ -314,12 +310,11 @@ function ProductionStayTable({ title, rows, onUpdate, onOpen, onDelete }) {
                       <td><strong>{currency(totalExpenses)}</strong><small className="production-budget-context">somme des {sessionCount} séjour{sessionCount > 1 ? "s" : ""}</small></td>
                       <td className={totalMargin >= 0 ? "production-margin-positive" : "production-margin-negative"}><strong>{currency(totalMargin)}</strong><small className="production-budget-context">marge cumulée</small></td>
                       <td>{totalMarginRate.toFixed(1)} %</td>
-                      <td className={totals.transportMargin >= 0 ? "production-margin-positive" : "production-margin-negative"}>{currency(totals.transportMargin)}</td>
                       <td>{plan.linkedStayId ? "Fiche liée" : "Production"}</td>
                       <td><button type="button" className="dash-btn dash-btn-secondary" onClick={() => onOpen(plan.id)}>Ouvrir</button></td>
                       <td><button type="button" className="accounting-table-remove" onClick={() => onDelete(plan.id)}>Supprimer</button></td>
                     </tr>
-                    {sessionComputations.map(({ session, computed: sessionComputed, transport: sessionTransport, index: sessionIndex }) => (
+                    {sessionComputations.map(({ session, computed: sessionComputed, index: sessionIndex }) => (
                       <tr className="production-plan-session-row" key={`${plan.id}-session-${sessionIndex}`}>
                         <td><span className="production-session-branch">↳</span></td>
                         <td>
@@ -338,7 +333,6 @@ function ProductionStayTable({ title, rows, onUpdate, onOpen, onDelete }) {
                         <td>{currency(sessionComputed.totalExpenses)}</td>
                         <td className={sessionComputed.margin >= 0 ? "production-margin-positive" : "production-margin-negative"}>{currency(sessionComputed.margin)}</td>
                         <td>{sessionComputed.marginRate.toFixed(1)} %</td>
-                        <td className={sessionTransport.margin >= 0 ? "production-margin-positive" : "production-margin-negative"}>{currency(sessionTransport.margin)}</td>
                         <td>{session.sourceQuote ? `Devis ${session.sourceQuote}` : "Budget unitaire"}</td>
                         <td></td>
                         <td></td>
@@ -412,11 +406,6 @@ export default function ProductionSejours() {
   const selectedIsValidated = selectedPlan && productionPlanIsValidated(selectedPlan, linkedStay);
   const { openDate, closeDate } = sessionsRange(sessions);
   const computed = selectedPlan ? computeProductionSession(selectedPlan, sessions[0]) : null;
-  const transportComputed = selectedPlan ? computeProductionTransport(selectedPlan, computed.childCount) : null;
-  // Prix moyen des gares de la fiche liée (supplément aller-retour), pour pré-remplir le prix transport.
-  const stationPrices = (Array.isArray(linkedStay?.stations) ? linkedStay.stations : [])
-    .map((station) => amount(station?.priceExtra)).filter((price) => price > 0);
-  const averageStationPrice = stationPrices.length ? Math.round(stationPrices.reduce((sum, price) => sum + price, 0) / stationPrices.length) : 0;
   const accommodationExpense = selectedPlan?.expenses?.find(isAccommodationExpense);
   const accommodationCost = amount(accommodationExpense?.unitAmount);
 
@@ -476,8 +465,6 @@ export default function ProductionSejours() {
     if (!selectedPlan) return;
     writePlans(plans.map((plan, index) => (index === selectedIndex ? normalizeProductionPlan({ ...plan, ...patch }) : plan)));
   };
-
-  const updateTransport = (patch) => updatePlan({ transport: { ...selectedPlan.transport, ...patch } });
 
   const updatePlanById = (planId, patch) => {
     writePlans(plans.map((plan) => (plan.id === planId ? normalizeProductionPlan({ ...plan, ...patch }) : plan)));
@@ -1142,7 +1129,7 @@ export default function ProductionSejours() {
         <label>
           <span>Prix du séjour / enfant (hors transport)</span>
           <input type="number" step="0.01" min="0" placeholder="ex : 250" value={selectedPlan.pricePerChild || ""} onChange={(event) => updatePlan({ pricePerChild: amount(event.target.value) })} />
-          <small className="production-field-hint">Recettes et marge du séjour. Le transport a son propre onglet.</small>
+          <small className="production-field-hint">Ce montant sert au calcul des recettes et de la marge.</small>
         </label>
         <label>
           <span>Prix affiché / enfant</span>
@@ -1460,12 +1447,6 @@ export default function ProductionSejours() {
               <strong>{currency(computed.margin)}</strong>
               <span className="production-kpi-sub">{computed.marginRate.toFixed(1)} % de marge</span>
             </article>
-            <article className={`dash-card production-margin-card ${transportComputed.margin >= 0 ? "is-positive" : "is-negative"}`}>
-              <div className="dash-card-icon"><IconTrend up={transportComputed.margin >= 0} /></div>
-              <p>Marge transport</p>
-              <strong>{currency(transportComputed.margin)}</strong>
-              <span className="production-kpi-sub">{transportComputed.travelers} enfant{transportComputed.travelers > 1 ? "s" : ""} transporté{transportComputed.travelers > 1 ? "s" : ""}</span>
-            </article>
             <article className="dash-card dash-card-pink">
               <div className="dash-card-icon dash-card-icon-pink"><IconTarget /></div>
               <p>Prix conseillé (marge 12 %)</p>
@@ -1598,58 +1579,6 @@ export default function ProductionSejours() {
                 </tbody>
               </table>
             </div>
-          </section>
-
-          <section className={activeTab === "transport" ? "production-card" : "production-card production-tab-hidden"}>
-            <div className="production-card-head">
-              <div>
-                <h3>Transport des enfants</h3>
-                <p>Un budget à part : le prix transport payé par les familles d’un côté, les billets et les accompagnateurs de l’autre. Il ne touche pas la marge du séjour. Calcul pour la première session ({computed.childCount} enfants).</p>
-              </div>
-            </div>
-            <div className="production-form-grid production-form-grid-3">
-              <label>
-                <span>Enfants qui prennent le transport (%)</span>
-                <input type="number" step="1" min="0" max="100" value={selectedPlan.transport.travelerShare} onChange={(event) => updateTransport({ travelerShare: amount(event.target.value) })} />
-                <small className="production-field-hint">Les autres arrivent sur place.</small>
-              </label>
-              <label>
-                <span>Prix transport payé / enfant (€, aller-retour)</span>
-                <input type="number" step="0.01" min="0" placeholder={averageStationPrice ? String(averageStationPrice) : "ex : 120"} value={selectedPlan.transport.pricePerTraveler || ""} onChange={(event) => updateTransport({ pricePerTraveler: amount(event.target.value) })} />
-                {averageStationPrice > 0 && amount(selectedPlan.transport.pricePerTraveler) !== averageStationPrice && (
-                  <button type="button" className="production-link-button production-field-hint" onClick={() => updateTransport({ pricePerTraveler: averageStationPrice })}>
-                    Utiliser le prix moyen des gares de la fiche : {currency(averageStationPrice)}
-                  </button>
-                )}
-              </label>
-              <label>
-                <span>Coût des billets / enfant (€, aller-retour)</span>
-                <input type="number" step="0.01" min="0" placeholder="ex : 70" value={selectedPlan.transport.ticketCostPerTraveler || ""} onChange={(event) => updateTransport({ ticketCostPerTraveler: amount(event.target.value) })} />
-              </label>
-              <label>
-                <span>Accompagnateurs (convoyeurs)</span>
-                <input type="number" step="1" min="0" value={selectedPlan.transport.escortCount} onChange={(event) => updateTransport({ escortCount: amount(event.target.value) })} />
-              </label>
-              <label>
-                <span>Coût par accompagnateur (€, billets + défraiement)</span>
-                <input type="number" step="0.01" min="0" placeholder="ex : 180" value={selectedPlan.transport.escortCostEach || ""} onChange={(event) => updateTransport({ escortCostEach: amount(event.target.value) })} />
-              </label>
-            </div>
-            <table className="production-mini-table production-transport-table">
-              <tbody>
-                <tr><td>Enfants transportés</td><td>{transportComputed.travelers} sur {transportComputed.children}</td></tr>
-                <tr><td>Recettes transport</td><td>{currency(transportComputed.revenue)}</td></tr>
-                <tr><td>Billets des enfants</td><td>− {currency(transportComputed.ticketCost)}</td></tr>
-                <tr><td>Accompagnateurs</td><td>− {currency(transportComputed.escortCost)}</td></tr>
-                <tr className="total">
-                  <td>Marge transport</td>
-                  <td className={transportComputed.margin >= 0 ? "production-margin-positive" : "production-margin-negative"}>
-                    {currency(transportComputed.margin)}{transportComputed.revenue > 0 ? ` · ${transportComputed.marginRate.toFixed(1)} %` : ""}
-                  </td>
-                </tr>
-                <tr><td>Prix d’équilibre / enfant transporté</td><td>{currency(transportComputed.breakEvenPrice)}</td></tr>
-              </tbody>
-            </table>
           </section>
 
           <section className={activeTab === "publish" ? "production-card" : "production-card production-tab-hidden"}>
