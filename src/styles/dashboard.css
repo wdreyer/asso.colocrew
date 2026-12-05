@@ -12298,3 +12298,21 @@ a.hr-main-tab { text-decoration: none; }
 .res-money-paid.is-positive { color: #15803d; }
 .finance-season-picker { display: grid; gap: 3px; font-size: 11px; font-weight: 700; color: var(--dash-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .finance-season-picker select { min-width: 110px; }
+
+/* Production : seuil de rentabilité et scénarios de remplissage */
+.production-scenarios { display: grid; grid-template-columns: minmax(160px, 0.9fr) repeat(3, minmax(0, 1fr)); gap: 12px; }
+.production-breakeven-big { display: grid; align-content: center; gap: 2px; padding: 14px 16px; border-radius: var(--dash-radius); background: #24173d; color: #fff; }
+.production-breakeven-big span { font-size: 12px; font-weight: 700; opacity: 0.8; }
+.production-breakeven-big strong { font-size: 26px; line-height: 1.1; }
+.production-breakeven-big small { font-size: 12px; opacity: 0.75; }
+.production-scenario { display: grid; gap: 6px; padding: 12px 14px; border-radius: var(--dash-radius); background: var(--dash-card-bg); box-shadow: var(--dash-shadow); border-top: 4px solid #15803d; }
+.production-scenario.is-negative { border-top-color: #b91c1c; }
+.production-scenario header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.production-scenario header span { font-weight: 800; color: var(--dash-text); }
+.production-scenario header small { font-size: 11.5px; color: var(--dash-muted); }
+.production-scenario > strong { font-size: 20px; font-variant-numeric: tabular-nums; color: #15803d; }
+.production-scenario.is-negative > strong { color: #b91c1c; }
+.production-scenario dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: 12px; }
+.production-scenario dt { color: var(--dash-muted); }
+.production-scenario dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .production-scenarios { grid-template-columns: 1fr 1fr; } }

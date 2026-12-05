@@ -3,6 +3,7 @@ import { adminBucket, adminDb } from "@/src/lib/serverFirebase";
 import { NextResponse } from "next/server";
 
 import { isHiddenSejour, isPublicBookableSession, sejourIdCandidates, upcomingSessions } from "@/src/lib/availability";
+import { sessionIdOf } from "@/src/lib/sessionCatalog";
 import {
   computeSessionOccupancy,
   legacyWeekOf,
@@ -65,7 +66,7 @@ export async function GET(request) {
       const startDate = String(entry.startDate || "").slice(0, 10);
       const state = sessionFillState(
         sessionCapacity(entry, sejourData),
-        occupancy.get(reservationSessionKey(sejourId, startDate)),
+        occupancy.get(sessionIdOf(sejourId, entry)),
       );
       return { startDate, endDate: String(entry.endDate || "").slice(0, 10), full: state.full, remaining: state.remaining };
     });
@@ -130,7 +131,7 @@ export async function POST(request) {
       if (capacity > 0) {
         try {
           const occupancy = await sejourOccupancy(requestedSejour);
-          const state = sessionFillState(capacity, occupancy.get(reservationSessionKey(requestedSejour, requestedStartDate)));
+          const state = sessionFillState(capacity, occupancy.get(sessionIdOf(requestedSejour, selectedSession)));
           const requestedChildren = Math.max(Number.parseInt(body.childCount || body.numberOfChildren || 1, 10) || 1, 1);
           if (state.validated + requestedChildren > capacity) reservationStatus = "waitlist";
         } catch (error) {
@@ -279,7 +280,8 @@ export async function POST(request) {
       startDate: sessionStartDate,
       endDate: sessionEndDate,
       ageGroup: urlAgeGroup,
-      sessionId: reservationSessionKey(sejourId, sessionStartDate),
+      // Identifiant fixe de la session (il ne suit pas un changement de date), sinon l'ancien calcul.
+      sessionId: selectedSession ? sessionIdOf(sejourId, selectedSession) : reservationSessionKey(sejourId, sessionStartDate),
     };
     const legacyWeek = legacyWeekOf(sejourData?.dates, sessionStartDate);
 

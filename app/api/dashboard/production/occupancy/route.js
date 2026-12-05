@@ -1,11 +1,11 @@
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
-import { PRODUCTION_REPORT_ID } from "@/src/lib/productionBudget";
 import { productionStaysByPlan } from "@/src/lib/productionPlanning";
 import { reservationMoney } from "@/src/lib/reservationMoney";
 import { normalizeReservationStatus, reservationChildCount } from "@/src/lib/reservations";
 import { requireDashboardSection } from "@/src/lib/serverAdminAuth";
 import { sessionFamilyBookings } from "@/src/lib/serverChildDocuments";
 import { adminDb } from "@/src/lib/serverFirebase";
+import { loadProductionPlans } from "@/src/lib/serverProductionPlans";
 import { sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { buildSessionCatalog } from "@/src/lib/sessionCatalog";
 
@@ -29,12 +29,11 @@ export async function GET(request) {
   try {
     await requireDashboardSection(request, ["production"]);
     const db = adminDb();
-    const [report, stays] = await Promise.all([
-      db.collection(COLLECTIONS.ACCOUNTING_REPORTS).doc(PRODUCTION_REPORT_ID).get(),
+    const [plans, stays] = await Promise.all([
+      loadProductionPlans(db),
       db.collection(COLLECTIONS.SEJOURS).select("name", "dates", "productionPlanId").get(),
     ]);
-    const plans = report.data()?.production?.plans;
-    const visiblePlans = Array.isArray(plans) ? plans.filter((plan) => !plan.removedFromProduction) : [];
+    const visiblePlans = plans.filter((plan) => !plan.removedFromProduction);
     const catalogStays = stays.docs.map((entry) => ({ ...entry.data(), id: entry.id }));
     const linked = productionStaysByPlan(visiblePlans, catalogStays);
     const stayIds = new Set([...linked.values()].filter(Boolean).map((stay) => stay.id));

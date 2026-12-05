@@ -15,6 +15,7 @@
   VOLUNTEERS: "benevoles",
   MERCH_ORDERS: "merch_orders",
   SEASONS: "seasons",
+  PRODUCTION_PLANS: "production_plans",
   DAY_PLANS: "day_plans",
   SALARY_GRID: "salary_grid",
   PAGES: "pages",

@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useMemo, useState, useEffect } from "react";
+import { Fragment, useMemo, useRef, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { doc, getDoc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, runTransaction, serverTimestamp } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import { db } from "@/src/lib/firebase";
 import { useAuth } from "@/src/contexts/AuthContext";
@@ -11,6 +11,7 @@ import { WINTER_SCHOOL_HOLIDAYS_2027 } from "@/src/lib/schoolHolidays";
 import { SESSION_DASHBOARD_SECTIONS } from "@/src/lib/dashboardSessions";
 import { isDatedStaySession, stayInOperations, stayVisibility } from "@/src/lib/stayLifecycle";
 import { useSessionCatalog } from "@/src/lib/sessions";
+import { mergeLegacyPlans, planFingerprint, planFromDocument } from "@/src/lib/productionPlansStore";
 import { productionPlanIsValidated, productionStaysByPlan, productionStayType, PRODUCTION_STAY_TYPES } from "@/src/lib/productionPlanning";
 import { Badge, EmptyState } from "@/src/components/espace/ui";
 import ProductionIdeas from "./ProductionIdeas";
@@ -20,7 +21,7 @@ import {
   PRODUCTION_REPORT_ID, PRODUCTION_UNITS, DEFAULT_PRODUCTION_EXPENSES,
   amount, currency, deepClone, daysBetween, addDays,
   normalizeProductionExpense, normalizeProductionPlan, computeProduction, computeProductionSession,
-  sessionChildCount,
+  productionScenarios, sessionChildCount,
 } from "@/src/lib/productionBudget";
 
 /* ─── KPI icon SVGs ──────────────────────────────────────────────────── */
@@ -54,6 +55,9 @@ const DEFAULT_PRODUCTION = {
   selectedPlanId: "",
   plans: [],
 };
+
+// Le plan ouvert est un choix d'écran, propre à chaque personne.
+const SELECTED_PLAN_KEY = "colocrew.production.selectedPlanId";
 
 const PRODUCTION_TABS = [
   { key: "assumptions", label: "Séjour & RH" },
@@ -373,15 +377,29 @@ export default function ProductionSejours() {
     setPortalMounted(true);
   }, []);
 
+  // Dernière version enregistrée de chaque plan : seuls les plans modifiés sont réécrits, et une
+  // révision plus récente en base signale qu'une autre personne a modifié le même plan entre-temps.
+  const savedPlans = useRef(new Map());
+  const markSaved = (plan) => {
+    const normalized = normalizeProductionPlan(plan);
+    savedPlans.current.set(normalized.id, { fingerprint: planFingerprint(normalized), revision: Number(plan.revision) || 0 });
+  };
+
   useEffect(() => {
     async function load() {
       try {
-        const accountingSnapshot = await getDoc(doc(db, COLLECTIONS.ACCOUNTING_REPORTS, PRODUCTION_REPORT_ID));
-        const saved = accountingSnapshot.exists() ? accountingSnapshot.data()?.production : null;
-        setProduction({
-          selectedPlanId: saved?.selectedPlanId || "",
-          plans: Array.isArray(saved?.plans) ? saved.plans : [],
-        });
+        const [snapshot, legacy] = await Promise.all([
+          getDocs(collection(db, COLLECTIONS.PRODUCTION_PLANS)),
+          getDoc(doc(db, COLLECTIONS.ACCOUNTING_REPORTS, PRODUCTION_REPORT_ID)),
+        ]);
+        const loaded = mergeLegacyPlans(
+          snapshot.docs.map((entry) => planFromDocument(entry.id, entry.data())),
+          legacy.exists() ? legacy.data()?.production : null,
+        );
+        loaded.forEach(markSaved);
+        let selected = "";
+        try { selected = window.localStorage.getItem(SELECTED_PLAN_KEY) || ""; } catch { /* navigation privée */ }
+        setProduction({ selectedPlanId: selected, plans: loaded });
       } finally {
         setLoading(false);
       }
@@ -394,6 +412,9 @@ export default function ProductionSejours() {
     [production.plans],
   );
   const selectedPlanId = plans.find((plan) => plan.id === production.selectedPlanId)?.id || plans[0]?.id || "";
+  useEffect(() => {
+    try { if (selectedPlanId) window.localStorage.setItem(SELECTED_PLAN_KEY, selectedPlanId); } catch { /* navigation privée */ }
+  }, [selectedPlanId]);
   const selectedIndex = Math.max(plans.findIndex((plan) => plan.id === selectedPlanId), 0);
   const selectedPlan = plans.length ? (plans[selectedIndex] || plans[0]) : null;
   const sessions = selectedPlan?.sessions || [];
@@ -427,6 +448,7 @@ export default function ProductionSejours() {
   const targetMarginRate = selectedPlan && amount(computed.revenue) > 0 ? computed.marginRate : 0;
   const recommendedPrice = selectedPlan ? priceForMargin(computed, 0.12) : 0;
   const breakEvenChildren = useMemo(() => (selectedPlan ? findBreakEvenChildren(selectedPlan) : null), [selectedPlan]);
+  const scenarios = useMemo(() => (selectedPlan ? productionScenarios(selectedPlan) : []), [selectedPlan]);
   const sensitivityDefaultStart = selectedPlan ? Math.max(1, Math.min(amount(selectedPlan.childCount), breakEvenChildren || amount(selectedPlan.childCount)) - 5) : 1;
   const sensitivityDefaultEnd = selectedPlan ? Math.max(amount(selectedPlan.childCount), breakEvenChildren || 0) + 10 : 1;
   const sensitivityStart = sensitivityRange.start ?? sensitivityDefaultStart;
@@ -611,28 +633,38 @@ export default function ProductionSejours() {
   };
 
   const persistProduction = async (placement) => {
-    const next = await runTransaction(db, async (transaction) => {
-      const ref = doc(db, COLLECTIONS.ACCOUNTING_REPORTS, PRODUCTION_REPORT_ID);
-      const saved = (await transaction.get(ref)).data()?.production || DEFAULT_PRODUCTION;
-      const merged = new Map((saved.plans || []).map((plan) => [plan.id, plan]));
-      for (const plan of plans) {
-        const previous = merged.get(plan.id);
+    const dirty = plans.filter((plan) => plan.id === placement?.id
+      || savedPlans.current.get(plan.id)?.fingerprint !== planFingerprint(plan));
+    if (!dirty.length) return;
+    const written = await runTransaction(db, async (transaction) => {
+      const refs = dirty.map((plan) => doc(db, COLLECTIONS.PRODUCTION_PLANS, plan.id));
+      const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
+      return dirty.map((plan, index) => {
+        const previous = snapshots[index].exists() ? planFromDocument(plan.id, snapshots[index].data()) : null;
+        const name = plan.name || "sans nom";
         const changing = placement?.id === plan.id;
         if (previous?.removedFromProduction) {
           if (changing) throw new Error("Ce plan a été retiré de Production. Actualise la page.");
-          continue;
+          return null;
         }
-        merged.set(plan.id, {
+        const known = savedPlans.current.get(plan.id)?.revision || 0;
+        if (previous && previous.revision !== known) {
+          throw new Error(`Le plan « ${name} » vient d’être modifié par quelqu’un d’autre. Actualise la page avant d’enregistrer.`);
+        }
+        // La fiche liée et le statut appartiennent au serveur dès qu'ils y sont enregistrés.
+        const next = {
           ...plan,
-          linkedStayId: previous?.linkedStayId || "",
+          linkedStayId: previous ? previous.linkedStayId || "" : plan.linkedStayId || "",
           planningStatus: changing ? placement.status : previous ? (previous.planningStatus || "") : (plan.planningStatus || "idea"),
-        });
-      }
-      const result = { ...saved, selectedPlanId, plans: [...merged.values()] };
-      transaction.set(ref, { production: result, updatedAt: serverTimestamp() }, { merge: true });
-      return result;
+          revision: known + 1,
+        };
+        transaction.set(refs[index], { ...next, updatedAt: serverTimestamp() });
+        return next;
+      }).filter(Boolean);
     });
-    setProduction(next);
+    written.forEach(markSaved);
+    const byId = new Map(written.map((plan) => [plan.id, plan]));
+    setProduction((previous) => ({ ...previous, plans: previous.plans.map((plan) => byId.get(plan.id) || plan) }));
   };
 
   async function saveProduction(placement) {
@@ -659,6 +691,7 @@ export default function ProductionSejours() {
 
   async function syncPlan(plan, publish, options = {}) {
     const result = await changeStayLifecycle({ action: "syncProduction", plan, publish, ...options });
+    markSaved(result.plan);
     writePlans(plans.map((item) => item.id === plan.id ? result.plan : item), plan.id);
     if (publish || !options.includeOperations) {
       setStatus(publish ? "Séjour mis en ligne." : "Fiche séjour synchronisée.");
@@ -970,7 +1003,7 @@ export default function ProductionSejours() {
             <input type="number" step="1" min="1" value={selectedPlan.animatorRatio ?? 8} onChange={(event) => updatePlan({ animatorRatio: amount(event.target.value) })} />
           </label>
         ) : (
-          <label><span>Nombre anims</span><input type="number" step="1" min="0" placeholder="ex : 4" value={selectedPlan.animatorCount || ""} onChange={(event) => updatePlan({ animatorCount: amount(event.target.value) })} /></label>
+          <label><span>Nombre anims pour {amount(selectedPlan.childCount)} enfants</span><input type="number" step="1" min="0" placeholder="ex : 4" value={selectedPlan.animatorCount || ""} onChange={(event) => updatePlan({ animatorCount: amount(event.target.value) })} /><small className="production-field-hint">Ajusté au même taux pour un autre effectif (scénarios, sessions).</small></label>
         )}
         <label><span>Salaire anim net / jour</span><input type="number" step="0.01" min="0" placeholder="ex : 60" value={selectedPlan.animatorNetDay || ""} onChange={(event) => updatePlan({ animatorNetDay: amount(event.target.value) })} /></label>
         <label>
@@ -1453,6 +1486,25 @@ export default function ProductionSejours() {
               <strong>{currency(recommendedPrice)}</strong>
               <span className="production-kpi-sub">Équilibre : {currency(computed.breakEvenPrice)}</span>
             </article>
+          </section>
+
+          <section className="production-scenarios" aria-labelledby="production-scenarios-title">
+            <div className="production-breakeven-big">
+              <span id="production-scenarios-title">Rentable à partir de</span>
+              <strong>{breakEvenChildren != null ? breakEvenChildren + " enfants" : "plus de 200 enfants"}</strong>
+              <small>{amount(selectedPlan.maxChildren) > 0 ? "sur " + amount(selectedPlan.maxChildren) + " places" : "capacité à renseigner"}</small>
+            </div>
+            {scenarios.map(({ key, label, rate, computed: scenario }) => (
+              <article key={key} className={`production-scenario ${scenario.margin >= 0 ? "is-positive" : "is-negative"}`}>
+                <header><span>{label}</span><small>{Math.round(rate * 100)} % · {scenario.childCount} enfants</small></header>
+                <strong>{currency(scenario.margin)}</strong>
+                <dl>
+                  <dt>Recettes</dt><dd>{currency(scenario.revenue)}</dd>
+                  <dt>Dépenses</dt><dd>{currency(scenario.totalExpenses)}</dd>
+                  <dt>Équipe</dt><dd>{amount(selectedPlan.directorCount)} dir. + {scenario.animatorCount} anim{scenario.animatorCount > 1 ? "s" : ""}</dd>
+                </dl>
+              </article>
+            ))}
           </section>
 
           <section className={activeTab === "assumptions" ? "production-card" : "production-card production-tab-hidden"}>

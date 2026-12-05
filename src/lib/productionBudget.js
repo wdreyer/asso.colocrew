@@ -203,7 +203,27 @@ export function effectiveAnimatorCount(plan, childCount) {
   if (plan.animatorStaffingMode === "ratio" && amount(plan.animatorRatio) > 0) {
     return Math.ceil(count / amount(plan.animatorRatio));
   }
-  return amount(plan.animatorCount);
+  // Saisie manuelle : le nombre d'anims vaut pour l'effectif de référence du plan. Pour un autre
+  // effectif (scénario, session plus petite), il suit le même taux d'encadrement, arrondi au-dessus.
+  const reference = amount(plan.childCount);
+  const animators = amount(plan.animatorCount);
+  if (reference > 0 && count !== reference) return Math.ceil((count * animators) / reference);
+  return animators;
+}
+
+/** Remplissages comparés dans la production : part de la capacité du séjour. */
+export const PRODUCTION_SCENARIOS = [
+  { key: "low", label: "Prudent", rate: 0.6 },
+  { key: "mid", label: "Réaliste", rate: 0.8 },
+  { key: "full", label: "Complet", rate: 1 },
+];
+
+export function productionScenarios(plan) {
+  const capacity = amount(plan.maxChildren) || amount(plan.childCount);
+  return PRODUCTION_SCENARIOS.map((scenario) => {
+    const childCount = Math.round(capacity * scenario.rate);
+    return { ...scenario, capacity, computed: computeProduction(plan, { childCount }) };
+  });
 }
 
 export function computeProduction(planInput, options = {}) {

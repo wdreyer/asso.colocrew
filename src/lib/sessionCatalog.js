@@ -2,9 +2,13 @@ import { seasonOfDate } from './seasonDate';
 import { isDatedStaySession, stayInOperations } from "./stayLifecycle";
 
 /**
- * A session is one entry of `sejours/{id}.dates`. It has no Firestore document of its own: its
- * identity is the séjour and its start date, so editing a séjour's prices or texts never breaks
- * the reservations, convoys and contracts that point at it.
+ * A session is one entry of `sejours/{id}.dates`. Its identifier is stored on the entry (`id`) and
+ * never changes, even when its dates move: reservations, contracts, convoys, budgets and day plans
+ * that point at it stay attached.
+ *
+ * The identifier keeps the historical "<sejourId>__<YYYY-MM-DD>" shape, built from the start date
+ * the session had when it was created. Once a session moves, that date no longer matches its start
+ * date: read `startDate` from the session, never from its identifier.
  */
 
 export function sessionIdFor(sejourId, startDate) {
@@ -12,6 +16,34 @@ export function sessionIdFor(sejourId, startDate) {
   return sejourId && start ? `${sejourId}__${start}` : "";
 }
 
+/** Identifier of a `dates` entry: the stored one, else the historical one (entries saved before 2027). */
+export function sessionIdOf(sejourId, date) {
+  return date?.id ? String(date.id) : sessionIdFor(sejourId, date?.startDate);
+}
+
+/**
+ * Gives every dated entry an identifier before it is written. Existing identifiers are kept; a new
+ * entry takes its start date, or the next free day if a moved session already holds that one.
+ */
+export function assignSessionIds(sejourId, dates) {
+  const list = Array.isArray(dates) ? dates : [];
+  const taken = new Set(list.map((date) => date?.id).filter(Boolean).map(String));
+  return list.map((date) => {
+    if (!date || date.id || !sejourId || !String(date.startDate || "").slice(0, 10)) return date;
+    let day = String(date.startDate).slice(0, 10);
+    let id = sessionIdFor(sejourId, day);
+    for (let guard = 0; taken.has(id) && guard < 400; guard += 1) {
+      const next = new Date(day + "T12:00:00Z");
+      next.setUTCDate(next.getUTCDate() + 1);
+      day = next.toISOString().slice(0, 10);
+      id = sessionIdFor(sejourId, day);
+    }
+    taken.add(id);
+    return { ...date, id };
+  });
+}
+
+/** `sejourId` of a session identifier. The date part is only the creation date of the session. */
 export function parseSessionId(sessionId) {
   const [sejourId = "", startDate = ""] = String(sessionId || "").split("__");
   return { sejourId, startDate };
@@ -66,7 +98,7 @@ export function buildSessionCatalog(sejours) {
       const endDate = String(date?.endDate || "").slice(0, 10);
       if (!isDatedStaySession(date)) return;
       sessions.push({
-        id: sessionIdFor(sejour.id, startDate),
+        id: sessionIdOf(sejour.id, date),
         sejourId: sejour.id,
         sejourName: sejour.name || "Séjour",
         sejourCode: code,
