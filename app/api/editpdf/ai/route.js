@@ -26,6 +26,21 @@ Règles :
 Réponds UNIQUEMENT avec un objet JSON :
 {"modifications":[{"i":numéro,"t":"nouveau texte complet du bloc"}],"message":"résumé court en français de ce qui a été fait"}`;
 
+// Message lisible pour les erreurs OpenAI courantes (clé, crédit, droits), avec le détail technique.
+function describeAiError(error) {
+  const status = error?.status;
+  const code = error?.code || error?.error?.code || "";
+  const type = error?.type || error?.error?.type || "";
+  const detail = String(error?.message || "").slice(0, 300);
+  let reason = "L'IA n'a pas pu traiter la demande.";
+  if (type === "insufficient_quota" || code === "insufficient_quota" || code === "credit_balance_exhausted") reason = "Le compte OpenAI n'a plus de crédit (Billing sur platform.openai.com).";
+  else if (status === 401) reason = "La clé OpenAI est refusée : vérifiez OPENAI_API_KEY sur Vercel (clé complète, sans espace).";
+  else if (status === 403) reason = "La clé OpenAI n'a pas les droits nécessaires (clé restreinte ou modèle non autorisé dans le projet).";
+  else if (status === 429) reason = "Trop de demandes envoyées à OpenAI : réessayez dans un instant.";
+  else if (error instanceof SyntaxError) reason = "Réponse de l'IA illisible (document peut-être trop long).";
+  return detail ? reason + " Détail : " + detail : reason;
+}
+
 async function requireDashboardAccount(request) {
   const user = await requireFirebaseUser(request);
   const db = adminDb();
@@ -89,6 +104,6 @@ export async function POST(request) {
     return Response.json({ edits, message });
   } catch (error) {
     console.error("Erreur IA editpdf", error);
-    return Response.json({ error: "L'IA n'a pas pu traiter la demande." }, { status: 502 });
+    return Response.json({ error: describeAiError(error) }, { status: 502 });
   }
 }
