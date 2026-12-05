@@ -12251,3 +12251,48 @@ a.hr-main-tab { text-decoration: none; }
 .hr-member-link { display: grid; gap: 8px; margin-top: 12px; }
 .hr-member-link-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: var(--dash-border); border-radius: 10px; }
 .hr-member-link-row select { flex: 1; min-width: 220px; }
+
+/* ── Prix (séjour, transport, total) et financement (aides, famille) ─────── */
+.rp-funders { display: grid; gap: 8px; margin-top: 6px; }
+.rp-funders-title { margin: 0; font-size: 13px; font-weight: 800; color: var(--dash-text); }
+.rp-funder-row {
+  display: grid; grid-template-columns: minmax(150px, 1.2fr) minmax(130px, 1.2fr) minmax(90px, 0.8fr) minmax(90px, 0.8fr) auto;
+  gap: 8px; align-items: end; padding: 8px; border: var(--dash-border); border-radius: 10px; background: #fbf8fd;
+}
+.rp-funder-remove { align-self: end; }
+.rp-funders-add { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 720px) { .rp-funder-row { grid-template-columns: 1fr 1fr; } }
+
+.rp-price-calc-summary-row.is-sub { font-size: 12px; color: var(--dash-muted); }
+.rp-price-calc-summary-head,
+.rp-price-calc-summary-row.is-split { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 8px; }
+.rp-price-calc-summary-head { margin-top: 10px; padding-top: 8px; border-top: var(--dash-border); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dash-muted); }
+.rp-price-calc-summary-head span:not(:first-child),
+.rp-price-calc-summary-row.is-split span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+
+.rp-funding-table { display: grid; gap: 2px; margin-bottom: 8px; }
+.rp-funding-row { display: grid; grid-template-columns: 1.5fr repeat(3, 1fr); gap: 8px; padding: 5px 0; font-size: 13px; border-bottom: 1px solid rgba(120, 90, 160, 0.08); }
+.rp-funding-row span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.rp-funding-row.is-head { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dash-muted); }
+.rp-funding-row.is-total { font-weight: 800; border-bottom: 0; }
+.rp-funding-row .is-due { color: #b45309; font-weight: 700; }
+.rp-funding-row .is-done { color: #15803d; }
+
+.res-table-views { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 10px; }
+.res-money-totals { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.res-money-total { display: grid; gap: 1px; padding: 6px 10px; background: var(--dash-card-bg); border: var(--dash-border); border-radius: 10px; }
+.res-money-total span { font-size: 10.5px; font-weight: 700; color: var(--dash-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.res-money-total strong { font-size: 13px; font-variant-numeric: tabular-nums; }
+.res-money-totals-note { flex-basis: 100%; margin: 0; font-size: 11.5px; color: var(--dash-muted); }
+.res-money { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.res-money.is-strong { font-weight: 700; font-size: 13px; }
+.res-money.is-estimate { color: var(--dash-muted); font-style: italic; }
+.res-money-muted { color: var(--dash-muted); }
+.res-money-cell { display: grid; gap: 1px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.res-money-cell span { font-size: 10.5px; color: var(--dash-muted); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res-money-cell .is-due { color: #b45309; }
+.res-money-cell .is-done { color: #15803d; }
+.res-money-paid { font-weight: 700; font-size: 12px; color: var(--dash-muted); font-variant-numeric: tabular-nums; }
+.res-money-paid.is-positive { color: #15803d; }
+.finance-season-picker { display: grid; gap: 3px; font-size: 11px; font-weight: 700; color: var(--dash-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.finance-season-picker select { min-width: 110px; }
