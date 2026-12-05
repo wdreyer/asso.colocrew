@@ -56,46 +56,10 @@ const COLOR_PRESETS = [
   { label: "Rouge", color: "#dc2626", backgroundColor: "#fee2e2" },
 ];
 
-const MCSC_S2_KITCHEN_CHILDREN = [
-  "Marie-Olivia",
-  "Jabran",
-  "Louisa",
-  "Sara-Clemence",
-  "Heloise",
-  "Mila",
-  "Anaelle",
-  "Maysan",
-  "Ludmila",
-  "Lyna",
-  "Ninon",
-  "Bilal",
-  "Selma",
-  "Aymen",
-  "Youssef",
-  "Sophia",
-  "Noemie",
-  "Mohamed",
-  "Rabah",
-  "Noemie",
-  "Johan",
-  "Diane",
-  "Maylis",
-  "Iliana",
-  "Lola",
-  "Louise",
-  "Martin",
-  "Sara",
-  "Gabriela",
-  "Vadim",
-  "Louise",
-  "Leena",
-];
-
 const MCSC_S2_KITCHEN_MENUS = [
   {
     id: "mcsc-s2-menu-kebab",
     title: "Kebab / shawarma",
-    children: ["Selma", "Bilal", "Noemie", "Youssef", "Rabah"],
     menu: [
       "Shawarma : oignons rouges, salade, tomates, poulet marine, epices harissa.",
       "Sauces : algerienne, Biggy, blanche.",
@@ -106,7 +70,6 @@ const MCSC_S2_KITCHEN_MENUS = [
   {
     id: "mcsc-s2-menu-burrata-carbonara",
     title: "Burrata tomate / pates carbonara",
-    children: ["Jabran", "Maysan", "Mohamed", "Lyna", "Leena", "Louisa", "Sara-Clemence"],
     menu: [
       "Entree : burrata tomate.",
       "Plat : pates carbonara.",
@@ -116,7 +79,6 @@ const MCSC_S2_KITCHEN_MENUS = [
   {
     id: "mcsc-s2-menu-stars",
     title: "Tasty crousty",
-    children: ["Louise", "Mila", "Noemie", "Ludmila", "Johan"],
     menu: [
       "Tasty crousty.",
       "Melon et pasteque.",
@@ -125,7 +87,6 @@ const MCSC_S2_KITCHEN_MENUS = [
   {
     id: "mcsc-s2-menu-chinois",
     title: "Menu chinois",
-    children: ["Heloise", "Louise", "Anaelle", "Marie-Olivia", "Ninon", "Martin", "Vadim"],
     menu: [
       "Nouilles chinoises.",
       "Carottes, brocolis.",
@@ -138,8 +99,6 @@ const MCSC_S2_KITCHEN_MENUS = [
   {
     id: "mcsc-s2-menu-noel",
     title: "Salade concombre / riz sauce tomate",
-    children: [],
-    assumedMissingGroup: true,
     menu: [
       "Entree : salade de concombre.",
       "Concombre, tomates cerises, mozzarella, vinaigre, sel, huile.",
@@ -147,32 +106,9 @@ const MCSC_S2_KITCHEN_MENUS = [
       "Riz, viande hachee, sauce tomate maison.",
       "Dessert : cheesecake speculoos.",
       "Courses notees : 2 packs de 12 oeufs, 1 kg sucre, 2 packs speculoos, 3 plaquettes beurre, 2 kg creme fraiche epaisse, vanille en poudre, fromage frais.",
-      "Groupe enfants : Diane, Sophia, Sara, Gabriela, Lola, Maylis, Iliana, Aymen.",
     ].join("\n"),
   },
 ];
-
-function normalizeChildName(value) {
-  return String(value || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/gi, " ")
-    .trim()
-    .toLowerCase();
-}
-
-function mcscS2KitchenCoverage() {
-  const all = new Map(MCSC_S2_KITCHEN_CHILDREN.map((name) => [normalizeChildName(name), name]));
-  const used = new Map();
-  MCSC_S2_KITCHEN_MENUS.forEach((menu) => {
-    (menu.children || []).forEach((name) => used.set(normalizeChildName(name), name));
-  });
-  return {
-    covered: [...used.values()],
-    missing: [...all.entries()].filter(([key]) => !used.has(key)).map(([, name]) => name),
-    total: all.size,
-  };
-}
 
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 const shortFormatter = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric" });
@@ -935,7 +871,7 @@ function DayPlansBoard({ config, readOnly = false, team = null }) {
       title: menu.title,
       startTime: "17:30",
       endTime: "20:30",
-      groups: menu.children?.length ? menu.children.join(", ") : "Groupe enfants a confirmer",
+      groups: "Groupe enfants a confirmer",
       details: menu.menu,
       menu: menu.menu,
       kitchen: true,
@@ -1260,36 +1196,23 @@ function FoodOverview({ plans, dates, members, stay, selectedDate, readOnly = fa
 }
 
 function KitchenMenuLibrary({ selectedDate, onUseMenu }) {
-  const coverage = mcscS2KitchenCoverage();
-  const assumedMenu = MCSC_S2_KITCHEN_MENUS.find((menu) => menu.assumedMissingGroup);
-  const menus = MCSC_S2_KITCHEN_MENUS.map((menu) => (
-    menu.assumedMissingGroup ? { ...menu, children: coverage.missing } : menu
-  ));
-  const coveredCount = assumedMenu ? coverage.total : coverage.covered.length;
   return <section className="dp-menu-bank">
     <div className="dp-menu-bank-head">
       <div>
         <span className="dp-eyebrow">Menus enfants S2</span>
         <h3>Menus cuisine a placer</h3>
-        <p>Reference enfants MCSC S2 : {coveredCount}/{coverage.total} enfants couverts. Les enfants restants sont places sur le menu de la deuxieme photo, a confirmer si besoin.</p>
+        <p>Le groupe d’enfants de chaque menu se renseigne dans le créneau, une fois placé.</p>
       </div>
-      <strong className={coveredCount === coverage.total ? "is-ok" : "is-warn"}>{coverage.total} enfants</strong>
     </div>
     <div className="dp-menu-bank-grid">
-      {menus.map((menu) => <article key={menu.id} className={menu.assumedMissingGroup ? "is-confirm" : ""}>
+      {MCSC_S2_KITCHEN_MENUS.map((menu) => <article key={menu.id}>
         <header>
-          <div><strong>{menu.title}</strong><small>{menu.children.length} enfant{menu.children.length > 1 ? "s" : ""}</small></div>
+          <div><strong>{menu.title}</strong></div>
           <button type="button" onClick={() => onUseMenu(menu)}>Placer sur {dateLabel(selectedDate, true)}</button>
         </header>
         <p>{menu.menu}</p>
-        <div>{menu.children.map((child) => <span key={child}>{child}</span>)}</div>
       </article>)}
     </div>
-    <details className="dp-menu-check">
-      <summary>Controle enfants / corrections</summary>
-      <p>Corrections appliquees : Raba = Rabah, Jabrane = Jabran, Maissane = Maysan, Lena = Leena, Sarah Clemence = Sara-Clemence.</p>
-      {coverage.missing.length ? <p>Enfants rattaches au menu a confirmer : {coverage.missing.join(", ")}.</p> : <p>Tous les enfants sont rattaches explicitement.</p>}
-    </details>
   </section>;
 }
 

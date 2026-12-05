@@ -343,13 +343,6 @@ export default function SejourTabs({
                         ))}
                       </div>
                     ) : null}
-
-                    <a
-                      href="/retours"
-                      className="inline-flex w-full items-center justify-center rounded-full bg-[#B8336A] px-5 py-3 text-xs font-bold uppercase tracking-[0.08em] text-white transition hover:bg-[#982a57]"
-                    >
-                      Voir les avis
-                    </a>
                   </div>
                 </div>
               </section>

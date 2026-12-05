@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { collection, doc, getDocs, onSnapshot } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/app/firebase";
+import { buildFeedbackData } from "@/src/lib/publicFeedback";
 import { resolveSejourPriceRange } from "@/src/lib/pricing";
 import { firstBookableSession, isHiddenSejour, isPublicBookableSession, isSessionFull, upcomingSessions } from "@/src/lib/availability";
 
@@ -32,166 +33,6 @@ function findStationByName(stations, cityName) {
   return (Array.isArray(stations) ? stations : []).find(
     (station) => normalizeCityName(station?.name) === target,
   ) || null;
-}
-
-function normalizeForMatch(value) {
-  return String(value || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-function tokenSet(value) {
-  const stopWords = new Set([
-    "my",
-    "creative",
-    "camp",
-    "sejour",
-    "sejours",
-    "colo",
-    "colocrew",
-    "ete",
-    "summer",
-    "vacances",
-    "de",
-    "du",
-    "des",
-    "le",
-    "la",
-    "les",
-  ]);
-
-  return new Set(
-    normalizeForMatch(value)
-      .split(" ")
-      .filter((token) => token.length > 2 && !stopWords.has(token))
-  );
-}
-
-function isRetourForCurrentSejour(retourSejourName, sejourDocId, sejourLabel) {
-  const retour = normalizeForMatch(retourSejourName);
-  if (!retour) return false;
-
-  const candidates = [sejourDocId, sejourLabel]
-    .map((item) => normalizeForMatch(item))
-    .filter(Boolean);
-
-  if (candidates.some((candidate) => retour === candidate || retour.includes(candidate) || candidate.includes(retour))) {
-    return true;
-  }
-
-  const uniqueTokens = new Set([
-    ...tokenSet(sejourDocId),
-    ...tokenSet(sejourLabel),
-  ]);
-
-  if (uniqueTokens.size === 0) return false;
-  let hits = 0;
-  uniqueTokens.forEach((token) => {
-    if (retour.includes(token)) hits += 1;
-  });
-
-  return hits >= 1;
-}
-
-function buildFeedbackData(retours) {
-  if (!Array.isArray(retours) || retours.length === 0) {
-    return {
-      retours: [],
-      reviewsCount: 0,
-      avgGlobal: null,
-      parentCount: 0,
-      youngCount: 0,
-      topCategories: [],
-      featuredTestimonial: null,
-      testimonials: [],
-    };
-  }
-
-  const scores = retours
-    .map((item) => Number(item.globalScoreNormalized))
-    .filter((value) => !Number.isNaN(value));
-
-  const avgGlobal = scores.length
-    ? Number((scores.reduce((sum, value) => sum + value, 0) / scores.length).toFixed(2))
-    : null;
-
-  const parentCount = retours.filter((item) => item.respondentType === "parent").length;
-  const youngCount = retours.filter((item) => item.respondentType === "jeune").length;
-
-  const categoryMap = new Map();
-  retours.forEach((item) => {
-    (item.ratings || []).forEach((rating) => {
-      const label = String(rating?.category || "").trim();
-      const value = Number(rating?.normalized);
-      if (!label || Number.isNaN(value)) return;
-      if (!categoryMap.has(label)) {
-        categoryMap.set(label, { total: 0, count: 0 });
-      }
-      const current = categoryMap.get(label);
-      current.total += value;
-      current.count += 1;
-    });
-  });
-
-  const topCategories = Array.from(categoryMap.entries())
-    .map(([label, data]) => ({
-      label,
-      average: Number((data.total / data.count).toFixed(2)),
-      count: data.count,
-    }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 4);
-
-  const testimonials = retours
-    .flatMap((item) => {
-      const author =
-        item.parentName ||
-        item.respondentName ||
-        item.childName ||
-        (item.respondentType === "jeune" ? "Jeune" : "Parent");
-
-      const entries = [];
-      (item.highlights || []).forEach((text) => {
-        const quote = String(text || "").trim();
-        if (quote.length >= 30) {
-          entries.push({ quote, author, score: Number(item.globalScoreNormalized) || 0 });
-        }
-      });
-
-      (item.comments || []).forEach((comment) => {
-        const quote = String(comment?.text || "").trim();
-        if (quote.length >= 45) {
-          entries.push({ quote, author, score: Number(item.globalScoreNormalized) || 0 });
-        }
-      });
-
-      return entries;
-    })
-    .filter((item) => item.quote.length <= 260)
-    .sort((a, b) => b.score - a.score);
-
-  const uniqueTestimonials = [];
-  const seen = new Set();
-  testimonials.forEach((item) => {
-    const key = normalizeForMatch(item.quote);
-    if (!key || seen.has(key)) return;
-    seen.add(key);
-    uniqueTestimonials.push(item);
-  });
-
-  return {
-    retours,
-    reviewsCount: retours.length,
-    avgGlobal,
-    parentCount,
-    youngCount,
-    topCategories,
-    featuredTestimonial: uniqueTestimonials[0] || null,
-    testimonials: uniqueTestimonials.slice(0, 8),
-  };
 }
 
 export default function SejourDetail() {
@@ -271,25 +112,21 @@ export default function SejourDetail() {
     return () => unsubscribe();
   }, [sejourname]);
 
+  const sejourLabel = sejour?.name || "";
   useEffect(() => {
-    async function fetchRetoursForSejour() {
-      if (!sejourname || !sejour?.name) return;
-
-      try {
-        const snap = await getDocs(collection(db, "retours"));
-        const allRetours = snap.docs.map((item) => ({ id: item.id, ...item.data() }));
-        const scopedRetours = allRetours.filter((item) =>
-          isRetourForCurrentSejour(item.sejourName, sejourname, sejour.name)
-        );
-        setFeedback(buildFeedbackData(scopedRetours));
-      } catch (error) {
+    if (!sejourname || !sejourLabel) return undefined;
+    let cancelled = false;
+    // Les questionnaires bruts sont réservés à l'équipe : le serveur ne renvoie que les avis publics.
+    const params = new URLSearchParams({ sejour: sejourname, nom: sejourLabel });
+    fetch(`/api/retours?${params}`)
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then((data) => { if (!cancelled) setFeedback(data); })
+      .catch((error) => {
         console.error("Erreur chargement retours séjour:", error);
-        setFeedback(buildFeedbackData([]));
-      }
-    }
-
-    fetchRetoursForSejour();
-  }, [sejour, sejourname]);
+        if (!cancelled) setFeedback(buildFeedbackData([]));
+      });
+    return () => { cancelled = true; };
+  }, [sejourLabel, sejourname]);
 
   useEffect(() => {
     if (!sejour?.stations) {

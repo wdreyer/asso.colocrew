@@ -142,13 +142,13 @@ service cloud.firestore {
     match /merch_orders/{id} { allow read, update: if hasSection(['merch']); }
 
     match /polls/{id} { allow read, write: if true; }
-    match /ColoCrew/{id} { allow get: if true; }
     match /sejours/{id} {
       allow read: if true;
       allow write: if hasSection(['stays', 'production']);
     }
     match /pages/{id} { allow read: if true; allow write: if hasSection(['pages']); }
-    match /retours/{id} { allow read: if true; allow write: if hasSection(['testimonials']); }
+    // Questionnaires (noms, commentaires) : équipe seulement ; le site public passe par /api/retours.
+    match /retours/{id} { allow read: if hasSection(['testimonials', 'pages', 'overview']); allow write: if hasSection(['testimonials']); }
     match /seasons/{id} { allow read: if true; allow write: if hasSection(['archives']); }
     match /blog/{id} { allow read: if true; allow write: if hasSection(['blog']); }
     match /blogPosts/{id} { allow read: if true; allow write: if hasSection(['blog']); }

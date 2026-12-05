@@ -1922,23 +1922,28 @@ export default function Home2026() {
     return () => unsubscribe();
   }, []);
 
+  // Seuls les avis choisis comme témoignages sont demandés, sans les questionnaires bruts.
+  const testimonialRetourIds = (homepageContent.testimonials || [])
+    .map((item) => String(item?.retourId || "").trim())
+    .filter(Boolean)
+    .sort()
+    .join(",");
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "retours"),
-      (snapshot) => {
-        const next = new Map();
-        snapshot.docs.forEach((entry) => {
-          next.set(entry.id, { id: entry.id, ...entry.data() });
-        });
-        setRetoursById(next);
-      },
-      () => {
-        setRetoursById(new Map());
-      },
-    );
-
-    return () => unsubscribe();
-  }, []);
+    if (!testimonialRetourIds) {
+      setRetoursById(new Map());
+      return undefined;
+    }
+    let cancelled = false;
+    fetch(`/api/retours?ids=${encodeURIComponent(testimonialRetourIds)}`)
+      .then((response) => (response.ok ? response.json() : { retours: [] }))
+      .then((data) => {
+        if (!cancelled) setRetoursById(new Map((data.retours || []).map((retour) => [retour.id, retour])));
+      })
+      .catch(() => {
+        if (!cancelled) setRetoursById(new Map());
+      });
+    return () => { cancelled = true; };
+  }, [testimonialRetourIds]);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
