@@ -876,7 +876,13 @@ function PanelInfoTab({ item }) {
         {item.insuranceFee > 0 && <InfoRow label="Assurance" value={fmtCur(item.insuranceFee)} />}
       </PanelSection>
 
-      <PanelSection icon="💳" title="Financement">
+      <PanelSection icon="💳" title={money.funders.length > 1 ? "Financement" : "Paiement"}>
+        {money.funders.length === 1 ? (
+          <>
+            <InfoRow label="Payé" value={fmtCur(money.paid)} />
+            <InfoRow label="Reste à payer" value={fmtCur(money.remaining)} accent={money.remaining > 0} />
+          </>
+        ) : (
         <div className="rp-funding-table" role="table" aria-label="Répartition du financement">
           <div className="rp-funding-row is-head" role="row">
             <span role="columnheader">Qui paie</span><span role="columnheader">Part</span>
@@ -896,6 +902,7 @@ function PanelInfoTab({ item }) {
             </div>
           )}
         </div>
+        )}
         <InfoRow label="Mode de paiement" value={paymentMethodLabel} />
         <InfoRow label="Statut famille" value={paymentStatusLabel} />
         <InfoRow label="Acompte" value={item.depositPaid ? "Reçu" : null} />
@@ -1064,15 +1071,19 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
   const [discountValue, setDiscountValue] = useState(String(saved?.discount?.value ?? ""));
   const [discountReason, setDiscountReason] = useState(saved?.discount?.reason || "");
   const [discountDetail, setDiscountDetail] = useState(saved?.discount?.detail || "");
-  const [funders, setFunders] = useState(() => readFunders(item.raw?.payment).map((funder) => ({
+  // Presque toujours : famille seule ou famille + CAF. Les autres financeurs restent une option discrète.
+  const [initialFunders] = useState(() => readFunders(item.raw?.payment).map((funder) => ({
     ...funder, amount: String(funder.amount || ""), paid: funder.paid ? String(funder.paid) : "",
   })));
+  const firstCaf = initialFunders.find((funder) => funder.kind === "caf");
+  const [caf, setCaf] = useState(() => firstCaf || { id: "caf", kind: "caf", label: "", amount: "", paid: "" });
+  const [others, setOthers] = useState(() => initialFunders.filter((funder) => funder !== firstCaf));
+  const funders = [caf, ...others];
   const quote = calculateReservationQuote({ stay, transport, discountKind, discountValue, discountReason, discountDetail, funders });
   const paid = item.alreadyPaid || 0;
   const due = quote.error ? null : Math.max(Math.round((quote.familyTotal - paid) * 100) / 100, 0);
-  const updateFunder = (id, field, value) => setFunders((list) => list.map((funder) => (funder.id === id ? { ...funder, [field]: value } : funder)));
-  const addFunder = (kind) => setFunders((list) => [...list, { id: `${kind}-${Date.now().toString(36)}`, kind, label: "", amount: "", paid: "" }]);
-  const hasCaf = funders.some((funder) => funder.kind === "caf");
+  const updateOther = (id, field, value) => setOthers((list) => list.map((funder) => (funder.id === id ? { ...funder, [field]: value } : funder)));
+  const addOther = () => setOthers((list) => [...list, { id: `structure-${Date.now().toString(36)}`, kind: "structure", label: "", amount: "", paid: "" }]);
 
   const save = async (openEmail) => {
     if (quote.error || saving) return;
@@ -1177,40 +1188,38 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
           }}>Appliquer la remise fratrie de {suggestedRate} %</button>
         )}
 
-        <div className="rp-funders">
-          <h3 className="rp-funders-title">Qui paie ?</h3>
-          <p className="crm-hint">Les aides sont déduites du prix total. La famille paie le reste.</p>
-          {funders.map((funder) => (
-            <div key={funder.id} className="rp-funder-row">
-              <label className="rp-email-label">
-                <span>Financeur</span>
-                <select className="dash-input" value={funder.kind} onChange={(e) => updateFunder(funder.id, "kind", e.target.value)}>
-                  {Object.entries(FUNDER_KINDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-                </select>
-              </label>
-              <label className="rp-email-label">
-                <span>Nom (facultatif)</span>
-                <input className="dash-input" value={funder.label} maxLength={80} placeholder={funder.kind === "caf" ? "CAF du Rhône" : "Nom de la structure"}
-                  onChange={(e) => updateFunder(funder.id, "label", e.target.value)} />
-              </label>
-              <label className="rp-email-label">
-                <span>Participation (€)</span>
-                <input className="dash-input" type="number" min="0" step="0.01" value={funder.amount} onChange={(e) => updateFunder(funder.id, "amount", e.target.value)} />
-              </label>
-              <label className="rp-email-label">
-                <span>Déjà reçu (€)</span>
-                <input className="dash-input" type="number" min="0" step="0.01" value={funder.paid} onChange={(e) => updateFunder(funder.id, "paid", e.target.value)} />
-              </label>
-              <button type="button" className="dash-btn rp-funder-remove" aria-label={"Retirer " + funderLabel(funder)}
-                onClick={() => setFunders((list) => list.filter((item) => item.id !== funder.id))}>Retirer</button>
-            </div>
-          ))}
-          <div className="rp-funders-add">
-            {!hasCaf && <button type="button" className="dash-btn" onClick={() => addFunder("caf")}>+ Aide CAF / VACAF</button>}
-            <button type="button" className="dash-btn" onClick={() => addFunder("structure")}>+ Structure</button>
-            <button type="button" className="dash-btn" onClick={() => addFunder("other")}>+ Autre financeur</button>
-          </div>
+        <div className="rp-price-calc-grid">
+          <label className="rp-email-label">
+            <span>Aide CAF / VACAF (€) <em className="rp-optional">vide si aucune</em></span>
+            <input className="dash-input" type="number" min="0" step="0.01" placeholder="0" value={caf.amount}
+              onChange={(e) => setCaf((current) => ({ ...current, amount: e.target.value }))} />
+          </label>
+          {Number(caf.amount) > 0 && (
+            <label className="rp-email-label">
+              <span>Déjà versée par la CAF (€)</span>
+              <input className="dash-input" type="number" min="0" step="0.01" placeholder="0" value={caf.paid}
+                onChange={(e) => setCaf((current) => ({ ...current, paid: e.target.value }))} />
+            </label>
+          )}
         </div>
+
+        {others.map((funder) => (
+          <div key={funder.id} className="rp-funder-row">
+            <select className="dash-input" aria-label="Type de financeur" value={funder.kind} onChange={(e) => updateOther(funder.id, "kind", e.target.value)}>
+              {Object.entries(FUNDER_KINDS).filter(([key]) => key !== "caf" || funder.kind === "caf")
+                .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+            <input className="dash-input" aria-label="Nom du financeur" value={funder.label} maxLength={80} placeholder="Nom (ASE 93, foyer…)"
+              onChange={(e) => updateOther(funder.id, "label", e.target.value)} />
+            <input className="dash-input" aria-label="Participation en euros" type="number" min="0" step="0.01" placeholder="Part €" value={funder.amount}
+              onChange={(e) => updateOther(funder.id, "amount", e.target.value)} />
+            <input className="dash-input" aria-label="Déjà reçu en euros" type="number" min="0" step="0.01" placeholder="Reçu €" value={funder.paid}
+              onChange={(e) => updateOther(funder.id, "paid", e.target.value)} />
+            <button type="button" className="rp-funder-remove" aria-label={"Retirer " + funderLabel(funder)}
+              onClick={() => setOthers((list) => list.filter((entry) => entry.id !== funder.id))}>×</button>
+          </div>
+        ))}
+        <button type="button" className="rp-link-btn" onClick={addOther}>+ Autre financeur (structure, ASE, CE…)</button>
 
         {quote.error ? <p className="crm-text-warning" role="status">{quote.error}</p> : (
           <div className="rp-price-calc-summary" aria-live="polite">
@@ -1218,16 +1227,20 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
             {!!quote.discount && <div className="rp-price-calc-summary-row is-sub"><span>dont {discountLabel(quote.discount)}</span><span>− {fmtCur(quote.discount.amount)}</span></div>}
             <div className="rp-price-calc-summary-row"><span>Prix du transport</span><span>{fmtCur(quote.transport)}</span></div>
             <div className="rp-price-calc-summary-row is-total"><span>Prix total</span><span>{fmtCur(quote.total)}</span></div>
-            <div className="rp-price-calc-summary-head"><span>Répartition</span><span>Part</span><span>Payé</span><span>Reste</span></div>
-            {quote.funders.map((funder) => (
-              <div key={funder.id} className="rp-price-calc-summary-row is-split">
-                <span>{funderLabel(funder)}</span><span>{fmtCur(funder.amount)}</span><span>{fmtCur(funder.paid)}</span>
-                <span>{fmtCur(Math.round((funder.amount - funder.paid) * 100) / 100)}</span>
+            {quote.funders.length > 0 && <>
+              <div className="rp-price-calc-summary-head"><span>Qui paie</span><span>Part</span><span>Payé</span><span>Reste</span></div>
+              {quote.funders.map((funder) => (
+                <div key={funder.id} className="rp-price-calc-summary-row is-split">
+                  <span>{funderLabel(funder)}</span><span>{fmtCur(funder.amount)}</span><span>{fmtCur(funder.paid)}</span>
+                  <span>{fmtCur(Math.round((funder.amount - funder.paid) * 100) / 100)}</span>
+                </div>
+              ))}
+              <div className="rp-price-calc-summary-row is-split">
+                <span>Famille</span><span>{fmtCur(quote.familyTotal)}</span><span>{fmtCur(paid)}</span><span>{fmtCur(due)}</span>
               </div>
-            ))}
-            <div className="rp-price-calc-summary-row is-split">
-              <span>Famille</span><span>{fmtCur(quote.familyTotal)}</span><span>{fmtCur(paid)}</span><span>{fmtCur(due)}</span>
-            </div>
+            </>}
+            {quote.funders.length === 0 && paid > 0 && <div className="rp-price-calc-summary-row"><span>Déjà payé</span><span>{fmtCur(paid)}</span></div>}
+            {quote.funders.length === 0 && <div className="rp-price-calc-summary-row"><span>Reste à payer</span><span>{fmtCur(due)}</span></div>}
           </div>
         )}
 

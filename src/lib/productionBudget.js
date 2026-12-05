@@ -26,6 +26,18 @@ export const DEFAULT_PRODUCTION_EXPENSES = [
   { label: "Frais divers", category: "Péda et autre", unit: "fixed", quantity: 1, unitAmount: 1000 },
 ];
 
+/**
+ * Transport des enfants : une activité à part, avec ses propres recettes (le prix transport payé par les familles)
+ * et ses propres coûts (billets, accompagnateurs). Il n'entre jamais dans la marge du séjour.
+ */
+export const DEFAULT_PRODUCTION_TRANSPORT = {
+  travelerShare: 70,
+  pricePerTraveler: 0,
+  ticketCostPerTraveler: 0,
+  escortCount: 2,
+  escortCostEach: 0,
+};
+
 export const DEFAULT_PRODUCTION_PLAN = {
   id: "simulation-o-vives",
   name: "Simulation O vives",
@@ -138,6 +150,42 @@ export function normalizeProductionExpense(line) {
   };
 }
 
+export function normalizeProductionTransport(transport) {
+  const value = transport && typeof transport === "object" ? transport : {};
+  return {
+    travelerShare: Math.min(Math.max(amount(value.travelerShare ?? DEFAULT_PRODUCTION_TRANSPORT.travelerShare), 0), 100),
+    pricePerTraveler: amount(value.pricePerTraveler),
+    ticketCostPerTraveler: amount(value.ticketCostPerTraveler),
+    escortCount: amount(value.escortCount ?? DEFAULT_PRODUCTION_TRANSPORT.escortCount),
+    escortCostEach: amount(value.escortCostEach),
+  };
+}
+
+/** Transport d'une session : enfants transportés, recettes, coûts et marge, hors budget du séjour. */
+export function computeProductionTransport(plan, childCount) {
+  const transport = normalizeProductionTransport(plan?.transport);
+  const children = amount(childCount ?? plan?.childCount);
+  const travelers = Math.round(children * transport.travelerShare / 100);
+  const round = (value) => Math.round(value * 100) / 100;
+  const revenue = round(travelers * transport.pricePerTraveler);
+  const ticketCost = round(travelers * transport.ticketCostPerTraveler);
+  const escortCost = travelers > 0 ? round(transport.escortCount * transport.escortCostEach) : 0;
+  const totalCost = round(ticketCost + escortCost);
+  const margin = round(revenue - totalCost);
+  return {
+    ...transport,
+    children,
+    travelers,
+    revenue,
+    ticketCost,
+    escortCost,
+    totalCost,
+    margin,
+    marginRate: revenue > 0 ? (margin / revenue) * 100 : 0,
+    breakEvenPrice: travelers > 0 ? round(totalCost / travelers) : 0,
+  };
+}
+
 export function normalizeProductionPlan(plan) {
   const base = deepClone(DEFAULT_PRODUCTION_PLAN);
   const merged = { ...base, ...(plan || {}) };
@@ -154,6 +202,7 @@ export function normalizeProductionPlan(plan) {
     ageGroups: Array.isArray(merged.ageGroups) ? merged.ageGroups.map(String) : [],
     days: duration.days,
     nights: duration.nights,
+    transport: normalizeProductionTransport(merged.transport),
     expenses: Array.isArray(plan?.expenses)
       ? plan.expenses.map(normalizeProductionExpense)
       : base.expenses.map(normalizeProductionExpense),

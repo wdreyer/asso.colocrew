@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Badge, EmptyState } from "@/src/components/espace/ui";
 import { isSessionFull, isUpcomingSession } from "@/src/lib/availability";
 import { sessionDashboardHref } from "@/src/lib/dashboardSessions";
+import { currency } from "@/src/lib/productionBudget";
 import { productionPlanIsValidated } from "@/src/lib/productionPlanning";
 import { sessionFillState } from "@/src/lib/reservations";
 import { useSeasons } from "@/src/lib/seasons";
@@ -42,6 +43,21 @@ function fillLabel(session, count, loading, plannedCapacity) {
         : !fill.full && <p className="text-xs text-[#6b5c7b]">{fill.remaining} {fill.remaining === 1 ? "place restante" : "places restantes"}</p>)}
       {count?.waitlist > 0 && <p className="text-xs text-[#6b5c7b]">{count.waitlist} en liste d’attente</p>}
     </div>
+  );
+}
+
+function salesLabel(session, count, loading) {
+  if (!session) return <span className="text-[#6b5c7b]">—</span>;
+  const sales = count?.sales;
+  if (!sales) return <span className="text-xs text-[#6b5c7b]">{loading ? "Chargement…" : "—"}</span>;
+  if (!sales.priced && !sales.unpriced) return <span className="text-xs text-[#6b5c7b]">Aucune inscription validée</span>;
+  return (
+    <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-xs tabular-nums text-[#514361]">
+      <dt>Séjour</dt><dd className="text-right font-bold text-[#24173D]">{currency(sales.stay)}</dd>
+      <dt>Transport</dt><dd className="text-right font-bold text-[#24173D]">{currency(sales.transport)}</dd>
+      {sales.travelers > 0 && <dd className="col-span-2 text-[#6b5c7b]">{sales.travelers} enfant{sales.travelers > 1 ? "s" : ""} transporté{sales.travelers > 1 ? "s" : ""}</dd>}
+      {sales.unpriced > 0 && <dd className="col-span-2 text-[#b45309]">{sales.unpriced} dossier{sales.unpriced > 1 ? "s" : ""} sans devis</dd>}
+    </dl>
   );
 }
 
@@ -93,19 +109,20 @@ export default function ProductionStayTracking({ plans, staysByPlan, catalog, ca
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
         <div>
           <h2 id="production-tracking-title" className="text-lg font-bold text-[#24173D]">Suivi des séjours</h2>
-          <p className="mt-1 text-sm text-[#6b5c7b]">Vente, places et préparation pour chaque session.</p>
+          <p className="mt-1 text-sm text-[#6b5c7b]">Vente, places, chiffre séjour et transport, et préparation pour chaque session.</p>
         </div>
         {linkedSessions && <button type="button" className="dash-btn" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Actualiser les places</button>}
       </div>
       {results.error && <p className="px-4 pb-3 text-sm text-red-700 sm:px-5" role="alert">Impossible de charger le remplissage. Tu peux réessayer avec « Actualiser les places ».</p>}
       <div className="overflow-x-auto" role="region" aria-label="Tableau du suivi des séjours" tabIndex={0}>
-        <table className="w-full min-w-[690px] border-collapse" aria-labelledby="production-tracking-title">
+        <table className="w-full min-w-[820px] border-collapse" aria-labelledby="production-tracking-title">
           <thead>
             <tr>
               <th scope="col" className={heading}>Séjour</th>
               <th scope="col" className={heading}>Session</th>
               <th scope="col" className={heading}>Vente</th>
               <th scope="col" className={heading}>Remplissage</th>
+              <th scope="col" className={heading}>Ventes validées</th>
               <th scope="col" className={heading}>Opérationnel</th>
             </tr>
           </thead>
@@ -133,6 +150,7 @@ export default function ProductionStayTracking({ plans, staysByPlan, catalog, ca
                       </td>
                       <td className={cell}><Badge tone={sale.tone}>{sale.label}</Badge></td>
                       <td className={cell}>{fillLabel(session, results.counts?.[session?.id], loading, plan.maxChildren)}</td>
+                      <td className={cell}>{salesLabel(session, results.counts?.[session?.id], loading)}</td>
                       <td className={cell}>
                         <Badge tone={operational && !seasonArchived ? "info" : "neutral"}>
                           {seasonArchived || stayVisibility(stay) === "archived" ? "Archivé" : operational ? "Actif" : "Non activé"}
