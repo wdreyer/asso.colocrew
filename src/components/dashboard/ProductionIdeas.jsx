@@ -1,6 +1,6 @@
 import { FaArrowRight, FaCalendarAlt, FaMapMarkerAlt, FaMountain, FaPalette, FaRegLightbulb, FaSnowflake, FaThLarge, FaWater } from "react-icons/fa";
 import { Badge, EmptyState } from "@/src/components/espace/ui";
-import { productionStayType, PRODUCTION_STAY_TYPES } from "@/src/lib/productionPlanning";
+import { productionStayType } from "@/src/lib/productionPlanning";
 import { formatDateRange } from "@/src/lib/sessionCatalog";
 import { isDatedStaySession } from "@/src/lib/stayLifecycle";
 
@@ -44,20 +44,49 @@ function IdeaCard({ plan, onOpen }) {
   );
 }
 
+// Période de vacances, d'après la première session datée du séjour.
+const PERIODS = [
+  { months: [1, 2, 3], label: "Hiver" },
+  { months: [4, 5, 6], label: "Printemps" },
+  { months: [7, 8, 9], label: "Été" },
+  { months: [10, 11], label: "Toussaint" },
+  { months: [12], label: "Noël" },
+];
+
+function firstDatedSession(plan) {
+  return plan.sessions.filter(isDatedStaySession).sort((a, b) => a.startDate.localeCompare(b.startDate))[0] || null;
+}
+
+function periodOf(plan) {
+  const first = firstDatedSession(plan);
+  if (!first) return { key: "~", label: "Dates à définir" };
+  const year = first.startDate.slice(0, 4);
+  const index = PERIODS.findIndex((period) => period.months.includes(Number(first.startDate.slice(5, 7))));
+  return { key: year + "-" + index, label: PERIODS[index].label + " " + year };
+}
+
 export default function ProductionIdeas({ plans, onOpen }) {
   if (!plans.length) return <EmptyState title="Aucun séjour en réflexion">Les nouvelles idées apparaîtront ici.</EmptyState>;
-  const groups = new Map([...PRODUCTION_STAY_TYPES, { key: "", label: "Type à préciser" }].map((type) => [type.key, { ...type, items: [] }]));
-  for (const plan of plans) groups.get(productionStayType(plan)).items.push(plan);
+  const groups = new Map();
+  for (const plan of plans) {
+    const period = periodOf(plan);
+    if (!groups.has(period.key)) groups.set(period.key, { ...period, items: [] });
+    groups.get(period.key).items.push(plan);
+  }
+  const sorted = [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
+  sorted.forEach((group) => group.items.sort((a, b) =>
+    (firstDatedSession(a)?.startDate || "").localeCompare(firstDatedSession(b)?.startDate || "")
+    || String(a.name || "").localeCompare(String(b.name || ""), "fr")));
 
   return (
-    <div className="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-3">
-      {[...groups.values()].filter((group) => group.items.length > 0).map((group) => (
+    <div className="grid gap-8">
+      {sorted.map((group) => (
         <section key={group.key} aria-label={group.label} className="min-w-0">
           <div className="mb-2.5 flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-bold text-[#24173D]">{group.label}</h2>
             <Badge>{group.items.length}</Badge>
           </div>
-          <ul className="grid min-w-0 gap-3">
+          <ul className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {group.items.map((plan) => <IdeaCard key={plan.id} plan={plan} onOpen={onOpen} />)}
           </ul>
         </section>
