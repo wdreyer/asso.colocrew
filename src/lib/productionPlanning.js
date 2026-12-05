@@ -28,3 +28,9 @@ export function productionPlanIsValidated(plan, linkedStay) {
   const status = stayVisibility(linkedStay);
   return status === "online" || status === "offline";
 }
+
+export function productionStaysByPlan(plans, stays) {
+  const byId = new Map(stays.map((stay) => [stay.id, stay]));
+  const byPlan = new Map(stays.filter((stay) => stay.productionPlanId).map((stay) => [stay.productionPlanId, stay]));
+  return new Map(plans.map((plan) => [plan.id, byId.get(plan.linkedStayId) || byPlan.get(plan.id)]));
+}

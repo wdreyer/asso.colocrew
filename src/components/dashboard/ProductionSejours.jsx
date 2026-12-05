@@ -8,11 +8,13 @@ import { db } from "@/src/lib/firebase";
 import { useAuth } from "@/src/contexts/AuthContext";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { WINTER_SCHOOL_HOLIDAYS_2027 } from "@/src/lib/schoolHolidays";
+import { SESSION_DASHBOARD_SECTIONS } from "@/src/lib/dashboardSessions";
 import { isDatedStaySession, stayInOperations, stayVisibility } from "@/src/lib/stayLifecycle";
 import { useSessionCatalog } from "@/src/lib/sessions";
-import { productionPlanIsValidated, productionStayType, PRODUCTION_STAY_TYPES } from "@/src/lib/productionPlanning";
+import { productionPlanIsValidated, productionStaysByPlan, productionStayType, PRODUCTION_STAY_TYPES } from "@/src/lib/productionPlanning";
 import { Badge, EmptyState } from "@/src/components/espace/ui";
 import ProductionIdeas from "./ProductionIdeas";
+import ProductionStayTracking from "./ProductionStayTracking";
 import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 import {
   PRODUCTION_REPORT_ID, PRODUCTION_UNITS, DEFAULT_PRODUCTION_EXPENSES,
@@ -357,6 +359,7 @@ export default function ProductionSejours() {
   const [savingPlan, setSavingPlan] = useState(false);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState("ideas");
+  const [fromTracking, setFromTracking] = useState(false);
   const [activeTab, setActiveTab] = useState("assumptions");
   const [sensitivityRange, setSensitivityRange] = useState({ start: null, end: null, step: 1 });
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -395,11 +398,7 @@ export default function ProductionSejours() {
   const selectedPlan = plans.length ? (plans[selectedIndex] || plans[0]) : null;
   const sessions = selectedPlan?.sessions || [];
   const catalog = useSessionCatalog();
-  const staysByPlan = useMemo(() => {
-    const byId = new Map(catalog.sejours.map((stay) => [stay.id, stay]));
-    const linked = new Map(catalog.sejours.filter((stay) => stay.productionPlanId).map((stay) => [stay.productionPlanId, stay]));
-    return new Map(plans.map((plan) => [plan.id, byId.get(plan.linkedStayId) || linked.get(plan.id)]));
-  }, [catalog.sejours, plans]);
+  const staysByPlan = useMemo(() => productionStaysByPlan(plans, catalog.sejours), [plans, catalog.sejours]);
   const linkedStay = staysByPlan.get(selectedPlanId);
   const linkedVisibility = stayVisibility(linkedStay);
   const inOperations = stayInOperations(linkedStay);
@@ -805,6 +804,7 @@ export default function ProductionSejours() {
 
   const openPlan = (planId) => {
     setProduction((previous) => ({ ...previous, selectedPlanId: planId }));
+    setFromTracking(view === "tracking");
     setView("plan");
   };
 
@@ -1173,12 +1173,12 @@ export default function ProductionSejours() {
         </div>
         <div className="accounting-actions">
           {view !== "plan" && <button type="button" className="dash-btn dash-btn-primary" onClick={openCreateModal}>+ Nouvelle idée</button>}
-          {view !== "ideas" && <button type="button" className="dash-btn" disabled={savingPlan} onClick={() => saveProduction()}>Enregistrer</button>}
+          {(view === "plan" || view === "seasons") && <button type="button" className="dash-btn" disabled={savingPlan} onClick={() => saveProduction()}>Enregistrer</button>}
         </div>
       </header>
       {view === "plan" ? (
-        <button type="button" className="mb-4 inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-[#9c2a59] hover:underline" disabled={savingPlan} onClick={() => setView(selectedIsValidated ? "seasons" : "ideas")}>
-          ← {selectedIsValidated ? "Récap saisons" : "Séjours en réflexion"}
+        <button type="button" className="mb-4 inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-[#9c2a59] hover:underline" disabled={savingPlan} onClick={() => setView(fromTracking ? "tracking" : selectedIsValidated ? "seasons" : "ideas")}>
+          ← {fromTracking ? "Suivi des séjours" : selectedIsValidated ? "Récap saisons" : "Séjours en réflexion"}
         </button>
       ) : (
         <nav className="production-view-switcher mb-5 w-fit max-w-full flex-wrap" aria-label="Vues de Production">
@@ -1187,6 +1187,9 @@ export default function ProductionSejours() {
           </button>
           <button type="button" aria-current={view === "seasons" ? "page" : undefined} className={view === "seasons" ? "is-active" : ""} onClick={() => setView("seasons")}>
             Récap saisons <span className="ml-1 text-xs tabular-nums">{validatedPlans.length}</span>
+          </button>
+          <button type="button" aria-current={view === "tracking" ? "page" : undefined} className={view === "tracking" ? "is-active" : ""} onClick={() => setView("tracking")}>
+            Suivi des séjours
           </button>
         </nav>
       )}
@@ -1249,7 +1252,10 @@ export default function ProductionSejours() {
         document.body,
       )}
 
-      {view === "ideas" ? <ProductionIdeas plans={ideas} onOpen={openPlan} /> : view === "seasons" ? (
+      {view === "ideas" ? <ProductionIdeas plans={ideas} onOpen={openPlan} /> : view === "tracking" ? (
+        <ProductionStayTracking plans={plans} staysByPlan={staysByPlan} catalog={catalog}
+          canOpenOperations={isAdmin || SESSION_DASHBOARD_SECTIONS.some((section) => sections.includes(section))} onOpen={openPlan} />
+      ) : view === "seasons" ? (
         <div className="production-seasons-recap">
           <section>
             <h2 className="text-xl font-bold text-[#24173D]">Séjours validés</h2>

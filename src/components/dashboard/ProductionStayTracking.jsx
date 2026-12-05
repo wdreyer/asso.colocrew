@@ -1,0 +1,156 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Badge, EmptyState } from "@/src/components/espace/ui";
+import { isSessionFull, isUpcomingSession } from "@/src/lib/availability";
+import { sessionDashboardHref } from "@/src/lib/dashboardSessions";
+import { productionPlanIsValidated } from "@/src/lib/productionPlanning";
+import { sessionFillState } from "@/src/lib/reservations";
+import { useSeasons } from "@/src/lib/seasons";
+import { formatDateRange } from "@/src/lib/sessionCatalog";
+import { fetchSessionResource } from "@/src/lib/sessionOperationsClient";
+import { isDatedStaySession, stayVisibility } from "@/src/lib/stayLifecycle";
+
+function saleStatus(stay, session) {
+  if (!stay) return { label: "Sans fiche", tone: "neutral" };
+  const visibility = stayVisibility(stay);
+  if (visibility === "archived") return { label: "Archivée", tone: "neutral" };
+  if (visibility === "draft") return { label: "Brouillon", tone: "neutral" };
+  if (visibility === "offline") return { label: "Hors ligne", tone: "warning" };
+  if (!session) return { label: "Session non publiée", tone: "neutral" };
+  if (!isUpcomingSession(session)) return { label: "Inscriptions closes", tone: "neutral" };
+  if (isSessionFull(session.raw)) return { label: "Réservations fermées", tone: "warning" };
+  return { label: "En vente", tone: "success" };
+}
+
+function fillLabel(session, count, loading, plannedCapacity) {
+  if (!session) return <span className="text-[#6b5c7b]">—</span>;
+  const fill = count && sessionFillState(session.capacity, count);
+  const markedFull = session.availabilityStatus === "full";
+
+  return (
+    <div className="space-y-1">
+      {(markedFull || fill?.full) && <Badge tone="warning">Complet</Badge>}
+      {fill ? (
+        <p className="text-xs tabular-nums text-[#514361]">
+          <strong>{fill.validated}{fill.capacity > 0 && " / " + fill.capacity}</strong> {fill.validated === 1 ? "validé" : "validés"}
+        </p>
+      ) : <p className="text-xs text-[#6b5c7b]">{loading ? "Chargement…" : "Indisponible"}</p>}
+      {fill && !markedFull && (fill.capacity <= 0
+        ? <p className="text-xs text-[#6b5c7b]">{plannedCapacity > 0 ? plannedCapacity + " places prévues · jauge à renseigner" : "Jauge à renseigner"}</p>
+        : !fill.full && <p className="text-xs text-[#6b5c7b]">{fill.remaining} {fill.remaining === 1 ? "place restante" : "places restantes"}</p>)}
+      {count?.waitlist > 0 && <p className="text-xs text-[#6b5c7b]">{count.waitlist} en liste d’attente</p>}
+    </div>
+  );
+}
+
+export default function ProductionStayTracking({ plans, staysByPlan, catalog, canOpenOperations, onOpen }) {
+  const { archivedSeasons } = useSeasons();
+  const [results, setResults] = useState({ counts: null, error: false });
+  const [refresh, setRefresh] = useState(0);
+  const groups = useMemo(() => {
+    const sessionsByStay = new Map();
+    for (const session of catalog.sessions) {
+      if (!sessionsByStay.has(session.sejourId)) sessionsByStay.set(session.sejourId, []);
+      sessionsByStay.get(session.sejourId).push(session);
+    }
+    return plans.map((plan) => {
+      const stay = staysByPlan.get(plan.id);
+      const sessions = sessionsByStay.get(stay?.id) || [];
+      const dates = new Map(plan.sessions.filter(isDatedStaySession).map((date) => [date.startDate, { date }]));
+      for (const session of sessions) dates.set(session.startDate, { date: session, session });
+      const rows = [...dates.values()].sort((a, b) => a.date.startDate.localeCompare(b.date.startDate));
+      const undated = plan.sessions.filter((date) => !isDatedStaySession(date)).length;
+      if (undated || !rows.length) rows.push({ undated });
+      return { plan, stay, rows };
+    }).sort((a, b) => {
+      const firstA = a.rows[0].date?.startDate || "9999";
+      const firstB = b.rows[0].date?.startDate || "9999";
+      return firstA.localeCompare(firstB) || (a.plan.name || "").localeCompare(b.plan.name || "", "fr");
+    });
+  }, [plans, staysByPlan, catalog.sessions]);
+
+  const linkedSessions = groups.flatMap(({ rows }) => rows.flatMap(({ session }) => session ? [session.id] : [])).sort().join(",");
+  useEffect(() => {
+    if (!linkedSessions) return;
+    const controller = new AbortController();
+    setResults({ counts: null, error: false });
+    fetchSessionResource("/api/dashboard/production/occupancy", { signal: controller.signal })
+      .then(({ counts }) => { if (!controller.signal.aborted) setResults({ counts, error: false }); })
+      .catch(() => { if (!controller.signal.aborted) setResults({ counts: null, error: true }); });
+    return () => controller.abort();
+  }, [linkedSessions, refresh]);
+
+  if (!groups.length) return <EmptyState title="Aucun séjour à suivre" />;
+
+  const loading = results.counts === null && !results.error;
+  const heading = "border-b border-[#e7dcec] bg-[#fbf8fc] px-4 py-3 text-left text-xs font-bold text-[#655674]";
+  const cell = "border-b border-[#eee6f3] px-4 py-3 align-top text-sm text-[#24173D]";
+
+  return (
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-[#e7dcec] bg-white shadow-sm" aria-labelledby="production-tracking-title">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
+        <div>
+          <h2 id="production-tracking-title" className="text-lg font-bold text-[#24173D]">Suivi des séjours</h2>
+          <p className="mt-1 text-sm text-[#6b5c7b]">Vente, places et préparation pour chaque session.</p>
+        </div>
+        {linkedSessions && <button type="button" className="dash-btn" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Actualiser les places</button>}
+      </div>
+      {results.error && <p className="px-4 pb-3 text-sm text-red-700 sm:px-5" role="alert">Impossible de charger le remplissage. Tu peux réessayer avec « Actualiser les places ».</p>}
+      <div className="overflow-x-auto" role="region" aria-label="Tableau du suivi des séjours" tabIndex={0}>
+        <table className="w-full min-w-[690px] border-collapse" aria-labelledby="production-tracking-title">
+          <thead>
+            <tr>
+              <th scope="col" className={heading}>Séjour</th>
+              <th scope="col" className={heading}>Session</th>
+              <th scope="col" className={heading}>Vente</th>
+              <th scope="col" className={heading}>Remplissage</th>
+              <th scope="col" className={heading}>Opérationnel</th>
+            </tr>
+          </thead>
+          {groups.map(({ plan, stay, rows }) => {
+            const validated = productionPlanIsValidated(plan, stay);
+            return (
+              <tbody key={plan.id} className="border-b border-[#e7dcec] last:border-0">
+                {rows.map(({ date, session, undated }, index) => {
+                  const sale = saleStatus(stay, session);
+                  const seasonArchived = archivedSeasons.has(session?.season);
+                  const operational = session?.operational;
+                  return (
+                    <tr key={date?.startDate || "undated"} className="hover:bg-[#fdfafd]">
+                      {index === 0 && (
+                        <th scope="rowgroup" rowSpan={rows.length} className={cell + " min-w-40 text-left"}>
+                          <button type="button" className="production-link-button break-words text-left" onClick={() => onOpen(plan.id)}>
+                            {plan.name || "Séjour sans nom"}
+                          </button>
+                          <p className="mt-1 text-xs font-normal text-[#6b5c7b]">{validated ? "Validé en production" : "En réflexion"}</p>
+                        </th>
+                      )}
+                      <td className={cell}>
+                        {date ? <span className="whitespace-nowrap">{formatDateRange(date.startDate, date.endDate)}</span> : undated > 1 ? undated + " sessions à dater" : "Sans dates"}
+                        {session?.week && <p className="mt-1 text-xs text-[#6b5c7b]">{session.week}</p>}
+                      </td>
+                      <td className={cell}><Badge tone={sale.tone}>{sale.label}</Badge></td>
+                      <td className={cell}>{fillLabel(session, results.counts?.[session?.id], loading, plan.maxChildren)}</td>
+                      <td className={cell}>
+                        <Badge tone={operational && !seasonArchived ? "info" : "neutral"}>
+                          {seasonArchived || stayVisibility(stay) === "archived" ? "Archivé" : operational ? "Actif" : "Non activé"}
+                        </Badge>
+                        {operational && canOpenOperations && (
+                          <Link href={sessionDashboardHref(session.id)} className="mt-1 block text-xs font-bold text-[#9c2a59] hover:underline">
+                            Ouvrir la session
+                          </Link>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            );
+          })}
+        </table>
+      </div>
+    </section>
+  );
+}
