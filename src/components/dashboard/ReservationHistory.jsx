@@ -27,6 +27,9 @@ const ACTIVITY_LABELS = {
   followUp: "Relance",
   assign: "Suivi du dossier",
   caf: "Réponse CAF reçue",
+  document: "Pièce du dossier",
+  payment: "Paiement reçu",
+  created: "Demande reçue",
 };
 
 const CONTACT_LABELS = { call: "appel", manualEmail: "email", email: "email", whatsapp: "WhatsApp", caf: "réponse CAF" };
@@ -59,7 +62,7 @@ function followUpPhrase(key) {
 }
 
 function ActivityItem({ event }) {
-  const when = event.createdAt?.toDate?.();
+  const when = event.createdAt?.toDate?.() || (event.createdAt instanceof Date ? event.createdAt : null);
   return (
     <li className={`crm-event is-${event.type || "other"}`}>
       <div className="crm-event-top">
@@ -245,7 +248,7 @@ function QuoteCard({ item, onGoToTarif, onGoToEmail, onCrmChange }) {
   );
 }
 
-export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onComposeMessage, onComposeWhatsApp, onFollowUp, onCrmChange }) {
+export default function ReservationHistory({ item, openRequest = true, onGoToEmail, onGoToTarif, onComposeMessage, onComposeWhatsApp, onFollowUp, onCrmChange }) {
   const { currentUser } = useAuth();
   const [snapshot, setSnapshot] = useState(null);
   const [visible, setVisible] = useState(20);
@@ -256,7 +259,8 @@ export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onC
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const followUp = requestFollowUp(item);
-  const isContact = type === "call" || type === "manualEmail";
+  // Relances et dernier contact ne concernent que les demandes encore ouvertes.
+  const isContact = openRequest && (type === "call" || type === "manualEmail");
   const applyCrm = (patch) => onCrmChange?.(patch);
 
   useEffect(() => onSnapshot(query(activityRef(item.id), orderBy("createdAt", "desc"), limit(visible + 1)), (snap) => {
@@ -264,6 +268,12 @@ export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onC
   }, () => setSnapshot({ error: true })), [item.id, visible]);
 
   const events = (snapshot?.events || []).filter((event) => event.delivery == null || event.delivery === "sent");
+  const hasOlder = snapshot?.events?.length > visible;
+  // Le point de départ du dossier, ajouté en bas une fois tout l'historique affiché.
+  const shown = events.slice(0, visible);
+  if (snapshot?.events && !hasOlder && item.dateMs) {
+    shown.push({ id: "created", type: "created", createdAt: new Date(item.dateMs), summary: item.message ? `« ${item.message} »` : "" });
+  }
 
   async function save(event) {
     event.preventDefault();
@@ -305,9 +315,9 @@ export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onC
         <h2>Historique des échanges</h2>
         {!snapshot && <p className="dash-muted">Chargement…</p>}
         {snapshot?.error && <p role="alert">L’historique est indisponible.</p>}
-        {snapshot?.events && !events.length && <p className="dash-muted">Aucune activité enregistrée.</p>}
-        <ol className="crm-timeline">{events.slice(0, visible).map((event) => <ActivityItem key={event.id} event={event} />)}</ol>
-        {snapshot?.events?.length > visible && <button type="button" className="dash-btn" onClick={() => setVisible((count) => count + 20)}>Voir les activités précédentes</button>}
+        {snapshot?.events && !shown.length && <p className="dash-muted">Aucune activité enregistrée.</p>}
+        <ol className="crm-timeline">{shown.map((event) => <ActivityItem key={event.id} event={event} />)}</ol>
+        {hasOlder && <button type="button" className="dash-btn" onClick={() => setVisible((count) => count + 20)}>Voir les activités précédentes</button>}
       </section>
 
       <div className="crm-sidebar">
@@ -323,7 +333,7 @@ export default function ReservationHistory({ item, onGoToEmail, onGoToTarif, onC
           </div>
         </section>
 
-        <FollowUpCard item={item} followUp={followUp} onCrmChange={applyCrm} onFollowUp={onFollowUp} />
+        {openRequest && <FollowUpCard item={item} followUp={followUp} onCrmChange={applyCrm} onFollowUp={onFollowUp} />}
 
         <section className="crm-card">
           <h2>Consigner un échange</h2>

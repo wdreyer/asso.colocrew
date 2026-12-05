@@ -2,10 +2,11 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { normalizeReservationStatus } from "@/src/lib/reservations";
-import { CHILD_DOCUMENT_ACCESS } from "@/src/lib/sessionOperations";
+import { CHILD_DOCUMENT_ACCESS, CHILD_DOCUMENT_TYPES } from "@/src/lib/sessionOperations";
 import { bookingBelongsToSession, bookingChildren, CHILD_DOCUMENT_COLLECTION, displayChildDocument, sessionFamilyBookings } from "@/src/lib/serverChildDocuments";
 import { downloadSessionFile, isOperationId } from "@/src/lib/serverSessionFiles";
 import { requireSessionAccess, sessionError, sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
+import { serverActivity } from "@/src/lib/serverReservationActivity";
 
 async function openBooking(access, id) {
   if (!id || id.length > 160 || /[/\\]/.test(id)) throw sessionError("Dossier introuvable.", 404);
@@ -69,6 +70,14 @@ export async function PATCH(request, { params }) {
       }
       if (existing.data().status !== "received") throw sessionError("Cette pièce a déjà été contrôlée. Actualisez la liste.", 409);
       transaction.update(document, { status: body.status, reviewNote: note, reviewedBy: access.actor, reviewedAt: FieldValue.serverTimestamp() });
+      const piece = existing.data();
+      const label = CHILD_DOCUMENT_TYPES.find((item) => item.key === piece.type)?.label || "Document";
+      transaction.set(booking.ref.collection("activity").doc(), {
+        ...serverActivity("document", access.actor.name, {
+          summary: (body.status === "accepted" ? "Pièce acceptée · " : "Pièce à remplacer · ") + label + " · " + (piece.childName || "") + (note ? "\n" + note : ""),
+        }),
+        actorUid: access.actor.uid,
+      });
     });
     return sessionJson({ ok: true });
   } catch (error) {

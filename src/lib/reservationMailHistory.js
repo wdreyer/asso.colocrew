@@ -32,17 +32,19 @@ export async function prepareReservationMail({ reservationId, requestId, actor, 
       throw Object.assign(new Error("La demande CAF doit être envoyée à l’adresse de la famille."), { status: 409 });
     }
     const cafReservationToken = includeCaf ? prepareCafReservationLink(transaction, booking) : null;
-    const track = ["pending", "waitlist"].includes(normalizeReservationStatus(booking.get("status"))) && !booking.get("archived");
+    // Le contenu est gardé pour tout dossier en cours, validé compris : l'historique suit la famille jusqu'au séjour.
+    const keepContent = !booking.get("archived");
+    const openRequest = ["pending", "waitlist"].includes(normalizeReservationStatus(booking.get("status")));
     transaction.set(entry, {
       type: "email",
       delivery: "sending",
       createdAt: FieldValue.serverTimestamp(),
       actorUid: actor.uid,
       actorEmail: actor.email,
-      ...(track ? { actorName: actor.name, subject, recipient: to, template, html, attachments } : {}),
+      ...(keepContent ? { actorName: actor.name, subject, recipient: to, template, html, attachments } : {}),
     });
-    // Seuls les emails écrits par l'équipe comptent comme un contact avec la famille (suivi CRM).
-    return { entry, reservation, sentVersion, cafReservationToken, countsAsContact: track && actor.uid !== "automation" };
+    // Seuls les emails écrits par l'équipe sur une demande ouverte comptent comme un contact (suivi CRM).
+    return { entry, reservation, sentVersion, cafReservationToken, countsAsContact: keepContent && openRequest && actor.uid !== "automation" };
   });
 }
 

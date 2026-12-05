@@ -6,6 +6,7 @@ import { acceptsFamilyDocuments, bookingChildren, CHILD_DOCUMENT_COLLECTION, dis
 import { documentAccessEmail, hasFamilyDocumentAccess, verifyFamilyDocumentAction } from "@/src/lib/serverFamilyDocumentAccess";
 import { downloadSessionFile, isOperationId, readSessionForm, recordSessionFile, saveSessionFile } from "@/src/lib/serverSessionFiles";
 import { sessionError, sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
+import { serverActivity } from "@/src/lib/serverReservationActivity";
 
 export async function GET(request, { params }) {
   try {
@@ -73,6 +74,9 @@ export async function POST(request, { params }) {
       });
       // Serialize the per-booking limit even when uploads create different document IDs.
       transaction.update(entry.ref, { childDocumentsUpdatedAt: FieldValue.serverTimestamp() });
+      const label = CHILD_DOCUMENT_TYPES.find((item) => item.key === type)?.label || "Document";
+      transaction.set(entry.ref.collection("activity").doc("document-" + id),
+        serverActivity("document", "Famille", { summary: label + " · " + child.name }));
       return true;
     }));
     return sessionJson({ ok: true }, 201);

@@ -105,8 +105,9 @@ service cloud.firestore {
         allow read: if hasSection(['reservations']);
         allow create: if hasSection(['reservations'])
           && get(/databases/$(database)/documents/reservations/$(id)).data.get('archived', false) != true
+          // L'historique continue après la validation (documents, convocation, échanges).
           && !(get(/databases/$(database)/documents/reservations/$(id)).data.get('status', '') in [
-            'validated', 'validee', 'validée', 'confirmed', 'cancelled', 'deleted', 'annulee', 'annulée', 'supprimee', 'supprimée'
+            'deleted', 'supprimee', 'supprimée'
           ])
           && request.resource.data.keys().hasOnly(['type', 'summary', 'actorUid', 'actorEmail', 'createdAt'])
           && request.resource.data.type in ['call', 'manualEmail', 'note', 'price', 'status', 'followUp', 'assign']

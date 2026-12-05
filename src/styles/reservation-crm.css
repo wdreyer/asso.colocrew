@@ -143,3 +143,43 @@
 .crm-family-message { font-style: italic; color: var(--dash-muted); white-space: pre-wrap; }
 .crm-event.is-followUp, .crm-event.is-assign { border-left-color: #f5c2d7; }
 .crm-event.is-status { border-left-color: #b8336a; }
+.crm-event.is-payment { border-left-color: #2f855a; }
+.crm-event.is-document { border-left-color: #3b6fb0; }
+.crm-event.is-created { border-left-color: #9a8aa8; }
+
+/* Fiche réservation ouverte en modale depuis la liste du CRM. */
+.res-crm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(20, 16, 42, 0.55);
+  backdrop-filter: blur(2px);
+}
+.res-crm-modal {
+  width: min(100%, 1180px);
+  height: min(100%, 920px);
+  display: flex;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(20, 16, 42, 0.35);
+}
+.res-crm-modal .res-panel {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  position: static;
+  border-left: none;
+  box-shadow: none;
+}
+.res-crm-modal .rp-body { overflow-y: auto; }
+@media (max-width: 720px) {
+  .res-crm-overlay { padding: 0; }
+  .res-crm-modal { height: 100dvh; border-radius: 0; }
+}

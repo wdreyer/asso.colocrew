@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import nodemailer from "nodemailer";
 
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
+import { recordReservationActivity, serverActivity } from "@/src/lib/serverReservationActivity";
 
 export const runtime = "nodejs";
 
@@ -228,20 +229,25 @@ async function handle(request) {
     const subject = `ColoCrew — Rappel J-7 avant le départ`;
 
     try {
+      const html = reminderHtml(reservation);
       const info = await transporter.sendMail({
         from: `"ColoCrew" <contact@colocrew.com>`,
         replyTo: "contact@colocrew.com",
         to: email,
         subject,
-        html: reminderHtml(reservation),
+        html,
       });
 
-      await adminDb().collection(COLLECTIONS.RESERVATIONS).doc(reservation.id).update({
+      const reservationRef = adminDb().collection(COLLECTIONS.RESERVATIONS).doc(reservation.id);
+      await reservationRef.update({
         convocationJ7ReminderSent: true,
         convocationJ7ReminderSentAt: FieldValue.serverTimestamp(),
         convocationJ7ReminderTargetDate: targetDate,
         convocationJ7ReminderMessageId: info.messageId || null,
       });
+      await recordReservationActivity(reservationRef, "j7-" + targetDate, serverActivity("email", "Envoi automatique", {
+        delivery: "sent", subject, recipient: email, template: "Rappel J-7", html,
+      }));
 
       sent.push({ id: reservation.id, email: maskEmail(email), messageId: info.messageId || null });
     } catch (error) {

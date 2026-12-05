@@ -7,6 +7,14 @@ import Stripe from "stripe";
 
 import { syncInstallmentSubscriptionCancellation } from "@/src/lib/stripeInstallments";
 import { decodeMerchLines } from "@/src/lib/merchConfig";
+import { recordReservationActivity, serverActivity } from "@/src/lib/serverReservationActivity";
+
+/** Une ligne « Paiement reçu » par événement Stripe dans l'historique de la réservation. */
+function logStripePayment(reservationRef, eventId, label, amount) {
+  const euros = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(amount);
+  return recordReservationActivity(reservationRef, "payment-" + eventId,
+    serverActivity("payment", "Paiement en ligne", { summary: label + " · " + euros }));
+}
 
 // On force l'exécution en runtime Node.js
 export const runtime = "nodejs";
@@ -170,6 +178,7 @@ async function creditReservationStripePayment({ tokenUnique, subscriptionId, amo
     "payment.lastStripePaymentSource": source || null,
     ...stripeTrackingPatch({ eventId, invoiceId, paymentIntentId }),
   }));
+  await logStripePayment(reservationRef, eventId, "Échéance prélevée", amountPaid);
   return { status: "credited", reservationId: reservationDoc.id };
 }
 
@@ -364,6 +373,7 @@ export async function POST(request) {
             ...financePatch,
           });
           console.log(`Acompte reçu pour ${tokenUnique} : ${amountPaid}€`);
+          await logStripePayment(reservationRef, event.id, "Acompte payé", amountPaid);
 
           // Envoi des emails de confirmation
           const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
@@ -439,6 +449,7 @@ export async function POST(request) {
             ...financePatch,
           });
           console.log(`Abonnement (${installmentsCount}x) confirmé pour ${tokenUnique} : ${amountPaid}€ prélevés`);
+          await logStripePayment(reservationRef, event.id, `Paiement en ${installmentsCount} fois · 1re échéance`, amountPaid);
 
         } else {
           // ── Paiement normal (solde ou paiement complet) ─────────────────
@@ -475,6 +486,7 @@ export async function POST(request) {
           console.log(
             `Réservation ${tokenUnique} mise à jour : statut=${newStatus}, déjà payé=${newAlreadyPaid} €, reste=${newRemainingValue} €`
           );
+          await logStripePayment(reservationRef, event.id, newStatus === "paid" ? "Paiement · séjour soldé" : "Paiement", amountPaid);
         }
       } else {
         console.error(`Aucune réservation trouvée pour tokenUnique: ${tokenUnique}`);

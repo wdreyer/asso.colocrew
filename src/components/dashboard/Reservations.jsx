@@ -2375,7 +2375,7 @@ const PANEL_TABS = [
   { key: "notes",  label: "Notes" },
 ];
 
-export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete, onStatusChange, initialTab = "tarif", sessionState = null, fullPage = false, occupancyFor }) {
+export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete, onStatusChange, initialTab = "tarif", sessionState = null, fullPage = false, modal = false, occupancyFor }) {
   const { showToast } = useToast();
   const { currentUser, isAdmin, sections } = useAuth();
   const canEdit = isAdmin || sections.includes("reservations");
@@ -2386,15 +2386,18 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
   const [saving, setSaving]     = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [changingStatus, setChangingStatus] = useState(false);
-  const trackActivity = fullPage && ["pending", "waitlist"].includes(item.status);
+  // Fiche ouverte depuis le CRM : l'historique des échanges suit le dossier quel que soit son statut.
+  const live = fullPage || modal;
+  const trackActivity = live && canEdit && !item.archived;
+  const openRequest = ["pending", "waitlist"].includes(item.status);
   const availableTabs = canEdit ? PANEL_TABS : PANEL_TABS.filter(({ key }) => ["info", "convoyage"].includes(key));
-  const tabs = trackActivity ? [{ key: "history", label: "Suivi" }, ...availableTabs] : availableTabs;
+  const tabs = trackActivity ? [{ key: "history", label: "Historique" }, ...availableTabs] : availableTabs;
   const activeTab = tabs.some(({ key }) => key === panelTab) ? panelTab : "info";
 
   useEffect(() => setItem(externalItem), [externalItem]);
   const reservationId = externalItem.id;
   useEffect(() => {
-    if (!fullPage || !canEdit) return;
+    if (!live || !canEdit) return;
     return onSnapshot(doc(db, COLLECTIONS.RESERVATIONS, reservationId), (snapshot) => {
       if (!snapshot.exists()) return;
       const latest = mapReservation(snapshot);
@@ -2403,7 +2406,7 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
         raw: { ...previous.raw, legal: latest.raw.legal, crm: latest.raw.crm },
       }));
     }, () => {});
-  }, [reservationId, fullPage, canEdit]);
+  }, [reservationId, live, canEdit]);
 
   const openEmail = (template = "suite_reservation", channel = "email") => {
     setEmailTemplate(template);
@@ -2476,7 +2479,7 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
 
   const handleSave = (updated) => {
     setItem(updated);
-    if (fullPage && updated.status !== item.status) onStatusChange(updated);
+    if (live && updated.status !== item.status) onStatusChange(updated);
     else onSave(updated);
   };
 
@@ -2549,7 +2552,7 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
             </button>
           )}
 
-          {trackActivity && (() => {
+          {trackActivity && openRequest && (() => {
             const followUp = requestFollowUp(item);
             const stage = REQUEST_STAGES[followUp.stage];
             return (
@@ -2582,7 +2585,7 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
 
       {/* Body */}
       <div className="rp-body">
-        {activeTab === "history" && <ReservationHistory item={item} onCrmChange={handleCrmChange} onGoToEmail={() => openEmail()} onComposeMessage={() => openEmail("custom")} onComposeWhatsApp={() => openEmail("custom", "whatsapp")} onFollowUp={() => openEmail("follow_up")} onGoToTarif={() => setPanelTab("tarif")} />}
+        {activeTab === "history" && <ReservationHistory item={item} openRequest={openRequest} onCrmChange={handleCrmChange} onGoToEmail={() => openEmail()} onComposeMessage={() => openEmail("custom")} onComposeWhatsApp={() => openEmail("custom", "whatsapp")} onFollowUp={() => openEmail("follow_up")} onGoToTarif={() => setPanelTab("tarif")} />}
         {activeTab === "tarif" && <PanelTarifTab item={item} onSave={handleSave} trackActivity={trackActivity} onGoToEmail={() => openEmail()} />}
         {activeTab === "info"  && <PanelInfoTab item={item} />}
         {activeTab === "convoyage" && <ConvoyageInfoTab item={item} />}
@@ -3281,10 +3284,8 @@ export default function Reservations({ sessionScope } = {}) {
   const handleStatusChange = (updated) => {
     const patch = { ...updated, raw: { ...(updated.raw || {}), status: updated.status } };
     setItems(prev => prev.map(x => x.id === updated.id ? { ...x, ...patch } : x));
-    if (updated.status === "validated") {
-      setSelectedItem(null);
-      setView("validated");
-    } else if (selectedItem?.id === updated.id) {
+    // La fiche reste ouverte après validation : la suite du dossier se gère au même endroit.
+    if (selectedItem?.id === updated.id) {
       setSelectedItem(prev => ({ ...prev, ...patch }));
     }
   };
@@ -3530,20 +3531,23 @@ export default function Reservations({ sessionScope } = {}) {
   };
   const filteredSession = catalog.byId.get(filters.session);
 
-  if (selectedItem) {
-    return (
-      <ReservationPanel key={selectedItem.id}
-        fullPage item={selectedItem}
-        initialTab={["pending", "waitlist"].includes(selectedItem.status) ? "history" : "info"}
-        occupancyFor={fillFor} sessionState={selectedSessionState}
-        onClose={() => setSelectedItem(null)} onSave={handleSave}
-        onDelete={handleDelete} onStatusChange={handleStatusChange}
-      />
-    );
-  }
+  const reservationModal = selectedItem && (
+    <div className="res-crm-overlay" onClick={(event) => event.target === event.currentTarget && setSelectedItem(null)}>
+      <div className="res-crm-modal" role="dialog" aria-modal="true" aria-label={"Réservation " + (selectedItem.nom || "")}>
+        <ReservationPanel key={selectedItem.id}
+          modal item={selectedItem}
+          initialTab="history"
+          occupancyFor={fillFor} sessionState={selectedSessionState}
+          onClose={() => setSelectedItem(null)} onSave={handleSave}
+          onDelete={handleDelete} onStatusChange={handleStatusChange}
+        />
+      </div>
+    </div>
+  );
 
   return (
     <>
+      {reservationModal}
       <div className="res-page-layout">
         <div className="res-main">
           <div className="dash-page">
