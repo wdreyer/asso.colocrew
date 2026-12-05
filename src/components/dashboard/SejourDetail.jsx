@@ -10,7 +10,7 @@ import PhotoPicker from "@/src/components/dashboard/ui/PhotoPicker";
 import { useToast } from "@/src/contexts/ToastContext";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
-import { isDatedStaySession, stayVisibility } from "@/src/lib/stayLifecycle";
+import { isDatedStaySession, stayInOperations, stayVisibility } from "@/src/lib/stayLifecycle";
 import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 
 /* ─── helpers ────────────────────────────────────────────────────────── */
@@ -214,6 +214,7 @@ export default function SejourDetail({ sejourId }) {
   const [stay, setStay] = useState(null);
   const [lifecycle, setLifecycle] = useState(null);
   const visibility = stayVisibility(stay);
+  const inOperations = stayInOperations(stay);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [openSections, setOpenSections] = useState(new Set(["identite"]));
@@ -397,8 +398,8 @@ export default function SejourDetail({ sejourId }) {
       updatedAt: serverTimestamp(),
     };
 
-    if (!isNew && (visibility === "online" || visibility === "offline") && !payload.dates.some(isDatedStaySession)) {
-      showToast("Une fiche active doit garder au moins une session complète. Vous pouvez l’archiver depuis cette page.", "error");
+    if (!isNew && (visibility === "online" || visibility === "offline" || inOperations) && !payload.dates.some(isDatedStaySession)) {
+      showToast("Une fiche active doit garder au moins une session complète.", "error");
       return;
     }
     setSaving(true);
@@ -426,15 +427,21 @@ export default function SejourDetail({ sejourId }) {
     const updated = await getDoc(doc(db, COLLECTIONS.SEJOURS, sejourId));
     setStay(updated.data() || null);
     setLifecycle(null);
-    showToast({ publish: "Séjour mis en ligne", archive: "Séjour archivé", restore: "Fiche restaurée", offline: "Séjour mis hors ligne" }[action], "success");
+    showToast({
+      publish: "Séjour mis en ligne",
+      archive: "Séjour archivé",
+      restore: "Fiche restaurée",
+      offline: "Séjour mis hors ligne",
+      operations: options.includeOperations ? "Séjour ajouté à Opérationnel et pédagogie" : "Séjour retiré de l’espace opérationnel",
+    }[action], "success");
   }
 
   function showLifecycle(action) {
-    if (action === "publish" || action === "archive") {
+    if (["publish", "archive", "operations"].includes(action)) {
       const current = form.dates.map((date) => [formatDateInput(date.startDate), formatDateInput(date.endDate)]).filter(([start, end]) => start && end);
       const saved = (stay?.dates || []).map((date) => [formatDateInput(date.startDate), formatDateInput(date.endDate)]).filter(([start, end]) => start && end);
-      if (action === "publish" && JSON.stringify(current) !== JSON.stringify(saved)) {
-        showToast("Sauvegardez les dates avant la mise en ligne.", "error");
+      if ((action === "publish" || (action === "operations" && !inOperations)) && JSON.stringify(current) !== JSON.stringify(saved)) {
+        showToast("Sauvegardez les dates du séjour avant de continuer.", "error");
         return;
       }
       setLifecycle({ action, name: form.name, stay, linked: Boolean(stay?.productionPlanId || stay?.productionSnapshot?.plan?.id), canRemoveProduction: isAdmin || sections.includes("production") });
@@ -463,7 +470,10 @@ export default function SejourDetail({ sejourId }) {
         </button>
         <div>
           <h1>{form.name || (isNew ? "Nouveau séjour" : "Séjour sans titre")}</h1>
-          <p className="dash-muted">{({ online: "En ligne", offline: "Hors ligne", archived: "Archivé", draft: "Brouillon" })[visibility]}</p>
+          <p className="dash-muted">
+            {({ online: "En ligne", offline: "Hors ligne", archived: "Archivé", draft: "Brouillon" })[visibility]}
+            {inOperations && " · En préparation opérationnelle"}
+          </p>
         </div>
         <div className="dash-row-actions">
           {!isNew && stay && (visibility === "archived" ? (
@@ -473,6 +483,9 @@ export default function SejourDetail({ sejourId }) {
               {visibility === "online" && <button type="button" className="dash-btn" onClick={() => showLifecycle("publish")}>Options de mise en ligne</button>}
               <button type="button" className="dash-btn" onClick={() => showLifecycle(visibility === "online" ? "offline" : "publish")}>
                 {visibility === "online" ? "Hors ligne" : "Mettre en ligne"}
+              </button>
+              <button type="button" className="dash-btn" onClick={() => showLifecycle("operations")}>
+                {inOperations ? "Retirer de l’espace opérationnel" : "Activer la préparation"}
               </button>
               <button type="button" className="dash-btn" onClick={() => showLifecycle("archive")}>Archiver</button>
             </>

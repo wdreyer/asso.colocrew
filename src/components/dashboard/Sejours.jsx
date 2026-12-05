@@ -16,7 +16,7 @@ import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { formatPriceRange, resolveSejourPriceRange } from "@/src/lib/pricing";
 import { useAuth } from "@/src/contexts/AuthContext";
-import { isDatedStaySession, stayVisibility as getVisibility } from "@/src/lib/stayLifecycle";
+import { isDatedStaySession, stayInOperations, stayVisibility as getVisibility } from "@/src/lib/stayLifecycle";
 import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 
 function firstDate(item) {
@@ -159,6 +159,7 @@ export default function Sejours() {
                   ) : null}
                   <div className="dash-sejour-card-meta">
                     <Badge label={badge.label} variant={badge.variant} />
+                    {stayInOperations(sejour) && <Badge label="En préparation opérationnelle" variant="info" />}
                     {sejour.environment ? (
                       <Badge label={sejour.environment} variant="info" />
                     ) : null}

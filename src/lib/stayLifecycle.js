@@ -21,5 +21,7 @@ export function stayVisibility(stay) {
 
 export function stayInOperations(stay) {
   const status = stayVisibility(stay);
-  return stay?.operationsEnabled !== false && (status === "online" || status === "offline");
+  if (status === "archived" || stay?.operationsEnabled === false) return false;
+  return status === "online" || status === "offline"
+    || (stay?.operationsEnabled === true && Array.isArray(stay.dates) && stay.dates.some(isDatedStaySession));
 }

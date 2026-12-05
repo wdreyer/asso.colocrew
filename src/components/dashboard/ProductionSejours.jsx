@@ -8,7 +8,7 @@ import { db } from "@/src/lib/firebase";
 import { useAuth } from "@/src/contexts/AuthContext";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { WINTER_SCHOOL_HOLIDAYS_2027 } from "@/src/lib/schoolHolidays";
-import { isDatedStaySession, stayVisibility } from "@/src/lib/stayLifecycle";
+import { isDatedStaySession, stayInOperations, stayVisibility } from "@/src/lib/stayLifecycle";
 import { useSessionCatalog } from "@/src/lib/sessions";
 import { productionPlanIsValidated, productionStayType, PRODUCTION_STAY_TYPES } from "@/src/lib/productionPlanning";
 import { Badge, EmptyState } from "@/src/components/espace/ui";
@@ -401,6 +401,8 @@ export default function ProductionSejours() {
     return new Map(plans.map((plan) => [plan.id, byId.get(plan.linkedStayId) || linked.get(plan.id)]));
   }, [catalog.sejours, plans]);
   const linkedStay = staysByPlan.get(selectedPlanId);
+  const linkedVisibility = stayVisibility(linkedStay);
+  const inOperations = stayInOperations(linkedStay);
   const linkedStayId = linkedStay?.id || selectedPlan?.linkedStayId;
   const selectedIsValidated = selectedPlan && productionPlanIsValidated(selectedPlan, linkedStay);
   const { openDate, closeDate } = sessionsRange(sessions);
@@ -659,8 +661,10 @@ export default function ProductionSejours() {
   async function syncPlan(plan, publish, options = {}) {
     const result = await changeStayLifecycle({ action: "syncProduction", plan, publish, ...options });
     writePlans(plans.map((item) => item.id === plan.id ? result.plan : item), plan.id);
-    setStatus(publish ? "Séjour mis en ligne." : "Fiche séjour synchronisée.");
-    if (isAdmin || sections.includes("stays")) router.push("/dashboard/sejours/" + encodeURIComponent(result.stayId));
+    if (publish || !options.includeOperations) {
+      setStatus(publish ? "Séjour mis en ligne." : "Fiche séjour synchronisée.");
+      if (isAdmin || sections.includes("stays")) router.push("/dashboard/sejours/" + encodeURIComponent(result.stayId));
+    }
   }
 
   async function saveStayDraft() {
@@ -682,6 +686,13 @@ export default function ProductionSejours() {
   async function confirmLifecycle(options) {
     if (lifecycle.action === "publish") {
       await syncPlan(selectedPlan, true, options);
+    } else if (lifecycle.action === "operations") {
+      if (options.includeOperations && stayVisibility(lifecycle.stay) !== "online") {
+        await syncPlan(selectedPlan, false, options);
+      } else {
+        await changeStayLifecycle({ action: "operations", stayId: lifecycle.stay.id, includeOperations: options.includeOperations });
+      }
+      setStatus(options.includeOperations ? "Séjour ajouté à Opérationnel et pédagogie." : "Séjour retiré de l’espace opérationnel.");
     } else {
       await changeStayLifecycle({ action: lifecycle.action, planId: lifecycle.planId, stayId: lifecycle.stayId, ...options });
       if (lifecycle.action === "archivePlan" || options.removeProduction) {
@@ -1568,11 +1579,18 @@ export default function ProductionSejours() {
               <div>
                 <h3>Fiche séjour et publication</h3>
                 <p>{linkedStay
-                  ? "Fiche liée · " + ({ online: "En ligne", offline: "Hors ligne", archived: "Archivée", draft: "Brouillon" })[stayVisibility(linkedStay)]
+                  ? "Fiche liée · " + ({ online: "En ligne", offline: "Hors ligne", archived: "Archivée", draft: "Brouillon" })[linkedVisibility]
+                    + (inOperations ? " · En préparation opérationnelle" : "")
                   : "Créez une fiche brouillon pour préparer les textes et les photos, puis choisissez quand la mettre en ligne."}</p>
               </div>
               <div className="accounting-actions">
-                {linkedStay && stayVisibility(linkedStay) !== "archived" && (
+                {!catalog.loading && linkedVisibility !== "archived" && (
+                  <button type="button" className="dash-btn dash-btn-secondary" disabled={creatingStay} onClick={() => setLifecycle({
+                    action: "operations", name: selectedPlan.name, stay: linkedStay,
+                    dates: linkedVisibility === "online" ? linkedStay.dates : sessions,
+                  })}>{inOperations ? "Retirer de l’espace opérationnel" : "Activer la préparation"}</button>
+                )}
+                {linkedStay && linkedVisibility !== "archived" && (
                   <button type="button" className="dash-btn dash-btn-danger" onClick={() => setLifecycle({
                     action: "archive", name: selectedPlan.name, planId: selectedPlan.id, stayId: linkedStayId,
                     linked: true, canRemoveProduction: true,
@@ -1583,7 +1601,7 @@ export default function ProductionSejours() {
                 </button>
                 <button type="button" className="dash-btn" disabled={creatingStay} onClick={() => setLifecycle({
                   action: "publish", name: selectedPlan.name, stay: linkedStay, dates: sessions, linked: true, canRemoveProduction: true,
-                })}>{linkedStay && stayVisibility(linkedStay) === "online" ? "Options de mise en ligne" : "Mettre en ligne"}</button>
+                })}>{linkedVisibility === "online" ? "Options de mise en ligne" : "Mettre en ligne"}</button>
               </div>
             </div>
             <div className="production-publish-grid">
@@ -1612,7 +1630,7 @@ export default function ProductionSejours() {
                 <strong className={computed.margin >= 0 ? "finance-paid" : "finance-due"}>{currency(computed.margin)} · {targetMarginRate.toFixed(1)} %</strong>
               </div>
             </div>
-            <p className="production-field-hint">La synchronisation reprend les dates et le prix du plan sur la fiche liée.</p>
+            <p className="production-field-hint">La synchronisation reprend les dates et le prix du plan sur la fiche liée. La préparation opérationnelle peut commencer avant l’ouverture des ventes.</p>
           </section>
         </fieldset>
       )}

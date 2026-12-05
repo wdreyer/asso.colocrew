@@ -4,7 +4,7 @@ import { PRODUCTION_REPORT_ID, normalizeProductionPlan, amount } from "@/src/lib
 import { requireDashboardSection } from "@/src/lib/serverAdminAuth";
 import { adminDb } from "@/src/lib/serverFirebase";
 import { sessionError, sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
-import { isDatedStaySession, stayDateKey, stayVisibility } from "@/src/lib/stayLifecycle";
+import { isDatedStaySession, stayDateKey, stayInOperations, stayVisibility } from "@/src/lib/stayLifecycle";
 import { isUpcomingSession } from "@/src/lib/availability";
 
 function validId(value) {
@@ -22,9 +22,9 @@ function publicationDates(plan, current) {
   }));
 }
 
-function assertPublishable(dates, online) {
+function assertSessionDates(dates, online = false) {
   const dated = (Array.isArray(dates) ? dates : []).filter(isDatedStaySession);
-  if (!dated.length) throw sessionError("Ajoutez au moins une session avec une date de début et de fin avant la mise en ligne.", 409);
+  if (!dated.length) throw sessionError("Ajoutez au moins une session avec une date de début et de fin.", 409);
   if (online && !dated.some(isUpcomingSession)) throw sessionError("Ajoutez une session à venir avant la mise en ligne.", 409);
   if (new Set(dated.map((date) => stayDateKey(date.startDate))).size !== dated.length) {
     throw sessionError("Deux sessions ont la même date de départ.", 409);
@@ -70,6 +70,7 @@ export async function PATCH(request) {
       const id = action === "archivePlan" ? planId : body.plan?.id;
       if (!validId(id)) throw sessionError("Plan de production introuvable.", 400);
       const online = action === "syncProduction" && body.publish === true;
+      const prepare = action === "syncProduction" && !online && includeOperations === true;
       const newRef = stays.doc();
 
       const result = await db.runTransaction(async (transaction) => {
@@ -104,9 +105,11 @@ export async function PATCH(request) {
         });
         const dates = publicationDates(plan, current);
         const status = current ? stayVisibility(current) : "draft";
-        if (online || status === "online" || status === "offline") assertPublishable(dates, online);
+        if (prepare && status === "archived") throw sessionError("Restaurez d’abord cette fiche.", 409);
+        const operational = stayInOperations(current);
+        if (online || prepare || operational || status === "online" || status === "offline") assertSessionDates(dates, online);
         // Keep the identifiers of dates already used by the operational and booking tools.
-        if (current && status !== "draft" && (current.dates || []).filter(isDatedStaySession)
+        if (current && (status !== "draft" || operational) && (current.dates || []).filter(isDatedStaySession)
           .some((date) => !dates.some((next) => stayDateKey(next.startDate) === stayDateKey(date.startDate)))) {
           throw sessionError("Une session de la fiche existante a été retirée du plan. Reportez ce changement dans la fiche séjour avant de synchroniser.", 409);
         }
@@ -119,6 +122,7 @@ export async function PATCH(request) {
         if (current) {
           transaction.update(ref, {
             ...fields, productionSnapshot: FieldValue.delete(),
+            ...(prepare ? visibilityPatch(status, true) : {}),
             ...(online ? visibilityPatch("online", includeOperations !== false) : {}),
           });
         } else {
@@ -130,7 +134,7 @@ export async function PATCH(request) {
             heroImage: "", environment: plan.stayCode || "", stations: [{ name: "Sur Place", priceExtra: 0 }],
             summarySubsections: [], sections: [], createdAt: FieldValue.serverTimestamp(),
             status: online ? "online" : "draft", isOnline: online, archived: false,
-            operationsEnabled: online && includeOperations !== false,
+            operationsEnabled: prepare || (online && includeOperations !== false),
           });
         }
         const next = existing ? plans.map((item) => item.id === id ? plan : item) : [...plans, plan];
@@ -140,7 +144,7 @@ export async function PATCH(request) {
       return sessionJson({ ok: true, ...result });
     }
 
-    if (!["publish", "offline", "archive", "restore"].includes(action) || !validId(stayId)) {
+    if (!["publish", "offline", "archive", "restore", "operations"].includes(action) || !validId(stayId)) {
       throw sessionError("Action de publication invalide.", 400);
     }
     const ref = stays.doc(stayId);
@@ -149,9 +153,16 @@ export async function PATCH(request) {
       if (!snapshot.exists) throw sessionError("Séjour introuvable.", 404);
       const stay = snapshot.data();
       const status = stayVisibility(stay);
+      if (action === "operations") {
+        if (typeof includeOperations !== "boolean") throw sessionError("Choisissez l’état de la préparation opérationnelle.", 400);
+        if (status === "archived") throw sessionError("Restaurez d’abord cette fiche.", 409);
+        if (includeOperations) assertSessionDates(stay.dates);
+        transaction.update(ref, { operationsEnabled: includeOperations, updatedAt: FieldValue.serverTimestamp() });
+        return;
+      }
       const next = action === "archive" ? "archived" : action === "publish" ? "online"
         : status === "draft" || !stay.dates?.some(isDatedStaySession) ? "draft" : "offline";
-      if (next === "online") assertPublishable(stay.dates, true);
+      if (next === "online") assertSessionDates(stay.dates, true);
       if (action === "offline" && status === "archived") throw sessionError("Restaurez d’abord cette fiche.", 409);
       if (action === "publish" || (action === "archive" && removeProduction === true)) {
         const production = (await transaction.get(reportRef)).data()?.production || {};
