@@ -196,7 +196,7 @@ export default function ProductionStayTracking({ plans, staysByPlan, catalog, ca
                           <button type="button" className="production-link-button break-words text-left" onClick={() => onOpen(plan.id)}>
                             {plan.name || "Séjour sans nom"}
                           </button>
-                          <p className="mt-1 text-xs font-normal text-[#6b5c7b]">{validated ? "Validé en production" : "En réflexion"}</p>
+                          <p className="mt-1 text-xs font-normal text-[#6b5c7b]">{validated ? "Validé" : "Idée"}</p>
                         </th>
                       )}
                       <td className={cell}>

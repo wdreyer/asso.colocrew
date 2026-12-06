@@ -14,7 +14,7 @@ import { useSessionCatalog } from "@/src/lib/sessions";
 import { mergeLegacyPlans, planFingerprint, planFromDocument } from "@/src/lib/productionPlansStore";
 import { productionPlanIsValidated, productionStaysByPlan, productionStayType, PRODUCTION_STAY_TYPES } from "@/src/lib/productionPlanning";
 import { Badge, EmptyState } from "@/src/components/espace/ui";
-import ProductionIdeas from "./ProductionIdeas";
+import ProductionSeasonTable from "./ProductionSeasonTable";
 import ProductionStayTracking from "./ProductionStayTracking";
 import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 import {
@@ -300,7 +300,7 @@ function ProductionStayTable({ title, rows, onUpdate, onOpen, onDelete }) {
                           className="production-color-input"
                           value={plan.color || categoryColor(plan.name || plan.id)}
                           onChange={(event) => onUpdate(plan.id, { color: event.target.value })}
-                          title="Couleur de ce séjour dans le récap saisons"
+                          title="Couleur de ce séjour dans le calendrier"
                         />
                       </td>
                       <td><button type="button" className="production-link-button" onClick={() => onOpen(plan.id)}>{plan.name || "Sans nom"}</button></td>
@@ -363,7 +363,8 @@ export default function ProductionSejours() {
   const [savingPlan, setSavingPlan] = useState(false);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState("ideas");
-  const [fromTracking, setFromTracking] = useState(false);
+  const [returnView, setReturnView] = useState("ideas");
+  const [period, setPeriod] = useState("");
   const [activeTab, setActiveTab] = useState("assumptions");
   const [sensitivityRange, setSensitivityRange] = useState({ start: null, end: null, step: 1 });
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -460,7 +461,7 @@ export default function ProductionSejours() {
       sensitivityRows.push(computeProduction(selectedPlan, { childCount: count }));
     }
   }
-  const [ideas, validatedPlans] = useMemo(() => {
+  const [, validatedPlans] = useMemo(() => {
     const ideas = [];
     const validated = [];
     for (const plan of plans) {
@@ -672,8 +673,8 @@ export default function ProductionSejours() {
     setStatus("Enregistrement…");
     try {
       await persistProduction(placement);
-      setStatus(placement?.status === "validated" ? "Séjour ajouté au récap saisons."
-        : placement ? "Séjour remis en réflexion." : "Module production enregistré.");
+      setStatus(placement?.status === "validated" ? "Séjour validé."
+        : placement ? "Séjour repassé en idée." : "Module production enregistré.");
     } catch (error) {
       setStatus(error.message);
     } finally {
@@ -837,7 +838,7 @@ export default function ProductionSejours() {
 
   const openPlan = (planId) => {
     setProduction((previous) => ({ ...previous, selectedPlanId: planId }));
-    setFromTracking(view === "tracking");
+    setReturnView(view === "plan" ? returnView : view);
     setView("plan");
   };
 
@@ -869,14 +870,14 @@ export default function ProductionSejours() {
         <small className="production-field-hint">L’unité de calcul se règle dans le tableau des dépenses.</small>
       </label>
       <label>
-        <span>Couleur (récap saisons)</span>
+        <span>Couleur (calendrier)</span>
         <input
           type="color"
           className="production-color-input"
           value={selectedPlan.color || categoryColor(selectedPlan.name || selectedPlan.id)}
           onChange={(event) => updatePlan({ color: event.target.value })}
         />
-        <small className="production-field-hint">Sert à repérer ce séjour dans le récap saisons.</small>
+        <small className="production-field-hint">Sert à repérer ce séjour dans le calendrier.</small>
       </label>
     </div>
   );
@@ -1202,29 +1203,23 @@ export default function ProductionSejours() {
       <header className="dash-page-header-row">
         <div className="dash-page-header">
           <h1>Production de séjour</h1>
-          <p>Prépare les idées de séjour et retrouve le calendrier des projets validés.</p>
+          <p>Tous les séjours d’une période, de l’idée à la vente : étape, dates, chiffres prévus et inscrits.</p>
         </div>
         <div className="accounting-actions">
-          {view !== "plan" && <button type="button" className="dash-btn dash-btn-primary" onClick={openCreateModal}>+ Nouvelle idée</button>}
+          {view !== "plan" && <button type="button" className="dash-btn dash-btn-primary" onClick={openCreateModal}>+ Nouveau séjour</button>}
           {(view === "plan" || view === "seasons") && <button type="button" className="dash-btn" disabled={savingPlan} onClick={() => saveProduction()}>Enregistrer</button>}
         </div>
       </header>
-      {view === "plan" ? (
-        <button type="button" className="mb-4 inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-[#9c2a59] hover:underline" disabled={savingPlan} onClick={() => setView(fromTracking ? "tracking" : selectedIsValidated ? "seasons" : "ideas")}>
-          ← {fromTracking ? "Suivi des séjours" : selectedIsValidated ? "Récap saisons" : "Séjours en réflexion"}
-        </button>
-      ) : (
-        <nav className="production-view-switcher mb-5 w-fit max-w-full flex-wrap" aria-label="Vues de Production">
-          <button type="button" aria-current={view === "ideas" ? "page" : undefined} className={view === "ideas" ? "is-active" : ""} onClick={() => setView("ideas")}>
-            Séjours en réflexion <span className="ml-1 text-xs tabular-nums">{ideas.length}</span>
-          </button>
-          <button type="button" aria-current={view === "seasons" ? "page" : undefined} className={view === "seasons" ? "is-active" : ""} onClick={() => setView("seasons")}>
-            Récap saisons <span className="ml-1 text-xs tabular-nums">{validatedPlans.length}</span>
-          </button>
-          <button type="button" aria-current={view === "tracking" ? "page" : undefined} className={view === "tracking" ? "is-active" : ""} onClick={() => setView("tracking")}>
-            Suivi des séjours
-          </button>
+      {view === "ideas" ? (
+        <nav className="mb-4 flex flex-wrap justify-end gap-x-5 gap-y-1 text-sm font-bold text-[#9c2a59]" aria-label="Autres vues">
+          <button type="button" className="hover:underline" onClick={() => setView("seasons")}>Calendrier des séjours validés</button>
+          <button type="button" className="hover:underline" onClick={() => setView("tracking")}>Suivi détaillé (ventes, transport)</button>
         </nav>
+      ) : (
+        <button type="button" className="mb-4 inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-[#9c2a59] hover:underline" disabled={savingPlan}
+          onClick={() => setView(view === "plan" ? returnView : "ideas")}>
+          ← {view === "plan" && returnView === "tracking" ? "Suivi détaillé" : view === "plan" && returnView === "seasons" ? "Calendrier" : "Tous les séjours"}
+        </button>
       )}
       {status && <p className="accounting-status" role="status">{status}</p>}
       {lifecycle && <StayLifecycleDialog request={lifecycle} onClose={() => setLifecycle(null)} onConfirm={confirmLifecycle} />}
@@ -1285,7 +1280,9 @@ export default function ProductionSejours() {
         document.body,
       )}
 
-      {view === "ideas" ? <ProductionIdeas plans={ideas} onOpen={openPlan} /> : view === "tracking" ? (
+      {view === "ideas" ? (
+        <ProductionSeasonTable plans={plans} staysByPlan={staysByPlan} catalog={catalog} period={period} onPeriodChange={setPeriod} onOpen={openPlan} />
+      ) : view === "tracking" ? (
         <ProductionStayTracking plans={plans} staysByPlan={staysByPlan} catalog={catalog}
           canOpenOperations={isAdmin || SESSION_DASHBOARD_SECTIONS.some((section) => sections.includes(section))} onOpen={openPlan} />
       ) : view === "seasons" ? (
@@ -1294,7 +1291,7 @@ export default function ProductionSejours() {
             <h2 className="text-xl font-bold text-[#24173D]">Séjours validés</h2>
             <p className="mt-1 text-sm text-[#6b5c7b]">Le calendrier affiche les sessions dont les dates sont fixées.</p>
           </section>
-          {!validatedPlans.length && <EmptyState title="Aucun séjour validé">Valide un plan depuis les séjours en réflexion pour le retrouver ici.</EmptyState>}
+          {!validatedPlans.length && <EmptyState title="Aucun séjour validé">Valide un séjour depuis son plan pour le retrouver ici.</EmptyState>}
           {seasonGroups.map((group) => (
             <Fragment key={group.season}>
               <div className="production-season-card">
@@ -1445,12 +1442,12 @@ export default function ProductionSejours() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="break-words text-xl font-bold text-[#24173D] sm:text-2xl">{selectedPlan.name || "Séjour sans nom"}</h2>
-                <Badge tone={selectedIsValidated ? "success" : "neutral"}>{selectedIsValidated ? "Validé en Production" : "En réflexion"}</Badge>
+                <Badge tone={selectedIsValidated ? "success" : "neutral"}>{selectedIsValidated ? "Validé" : "Idée"}</Badge>
               </div>
-              <p className="mt-1 text-sm text-[#6b5c7b]">{selectedIsValidated ? "Figure dans le récap saisons." : "Valide le plan quand tu veux l’ajouter au récap saisons."}</p>
+              <p className="mt-1 text-sm text-[#6b5c7b]">{selectedIsValidated ? "Figure dans le calendrier des séjours validés." : "Valide le plan quand il est prêt : il passera à l’étape « Validé »."}</p>
             </div>
             <button type="button" className={"dash-btn " + (selectedIsValidated ? "dash-btn-secondary" : "dash-btn-primary")} onClick={togglePlanningStatus}>
-              {selectedIsValidated ? "Remettre en réflexion" : "Valider le séjour"}
+              {selectedIsValidated ? "Repasser en idée" : "Valider le séjour"}
             </button>
           </div>
 
