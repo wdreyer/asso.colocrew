@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   addDoc,
   collection,
@@ -2421,6 +2422,14 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
     return () => window.removeEventListener("keydown", fn);
   }, [onClose, fullPage]);
 
+  // En modale, la liste derrière ne défile plus.
+  useEffect(() => {
+    if (!modal) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [modal]);
+
   const checkCapacity = (sessionId) => {
     const fill = (sessionId && occupancyFor ? occupancyFor({ id: sessionId }) : sessionState);
     if (!fill?.capacity || fill.validated + reservationChildCount(item) <= fill.capacity) return true;
@@ -2599,7 +2608,7 @@ export function ReservationPanel({ item: externalItem, onClose, onSave, onDelete
         {canEdit && <button type="button" className="dash-btn dash-btn-danger" onClick={handleDelete} disabled={deleting || saving}>
           {deleting ? "Suppression…" : "Supprimer"}
         </button>}
-        {item.dateUpdatedMs && item.dateUpdatedMs !== item.dateMs && (
+        {item.dateUpdatedMs > 0 && item.dateUpdatedMs !== item.dateMs && (
           <span style={{ fontSize: 11, color: "var(--dash-muted)" }}>Modifié le {fmt(item.dateUpdatedMs)}</span>
         )}
       </div>
@@ -3531,7 +3540,8 @@ export default function Reservations({ sessionScope } = {}) {
   };
   const filteredSession = catalog.byId.get(filters.session);
 
-  const reservationModal = selectedItem && (
+  // Rendue dans <body> : sinon la modale reste prise sous l'en-tête du site (z-index de la mise en page).
+  const reservationModal = selectedItem && typeof document !== "undefined" && createPortal(
     <div className="res-crm-overlay" onClick={(event) => event.target === event.currentTarget && setSelectedItem(null)}>
       <div className="res-crm-modal" role="dialog" aria-modal="true" aria-label={"Réservation " + (selectedItem.nom || "")}>
         <ReservationPanel key={selectedItem.id}
@@ -3542,7 +3552,8 @@ export default function Reservations({ sessionScope } = {}) {
           onDelete={handleDelete} onStatusChange={handleStatusChange}
         />
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 
   return (
