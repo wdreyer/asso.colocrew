@@ -15,6 +15,7 @@ import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { ReservationPanel, mapReservation } from "@/src/components/dashboard/Reservations";
 import { isArchivedRecord, seasonOfRecord, useSeasons } from "@/src/lib/seasons";
 import { sessionDashboardHref } from "@/src/lib/dashboardSessions";
+import { dashboardFetch } from "@/src/lib/dashboardFetch";
 import { formatDateRange, useSessionCatalog } from "@/src/lib/sessions";
 import {
   EMPTY_TRANSPORT_CALENDAR,
