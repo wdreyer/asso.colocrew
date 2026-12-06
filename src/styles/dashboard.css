@@ -37,6 +37,16 @@
   overflow: hidden;
 }
 
+/* Le dashboard est sous l'en-tête du site (z-index 50) : ses modales en plein écran y restaient prises
+   et l'en-tête masquait leur haut. Tant qu'une modale est ouverte, tout le dashboard passe au-dessus. */
+.ds-shell:has(
+  .dash-modal-backdrop, .hr-overlay, .res-modal-overlay, .res-new-overlay, .res-crm-overlay,
+  .tr-res-overlay, .tr-ticket-modal-overlay, .tr-pedit-overlay,
+  [aria-modal="true"], [style*="position: fixed"]
+) {
+  z-index: 1000;
+}
+
 /* ── Sidebar ── */
 .ds-sidebar {
   width: var(--ds-sidebar-w);
