@@ -95,6 +95,7 @@ export async function sessionBudgetProjection(access, assignments = sessionContr
     return {
       key: createHash("sha256").update(name + ":" + duplicate).digest("hex").slice(0, 24),
       label: line.label,
+      paidBy: line.paidBy,
       formula: line.formula,
       totalCents: cents(line.total),
       perChildCents: perChild(line.total),
@@ -111,6 +112,8 @@ export async function sessionBudgetProjection(access, assignments = sessionContr
       plannedStaff: planned.staffCount,
       plannedTotalCents: cents(planned.totalExpenses),
       totalCents: cents(current.totalExpenses),
+      directionCents: cents(current.directionExpenses),
+      plannedDirectionCents: cents(planned.directionExpenses),
       perChildCents: perChild(current.totalExpenses),
       lines,
     },

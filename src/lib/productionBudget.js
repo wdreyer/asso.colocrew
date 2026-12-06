@@ -16,14 +16,21 @@ export const PRODUCTION_UNITS = [
   { key: "perStaffNight", label: "Par membre de l’équipe / nuit" },
 ];
 
+/** Qui règle une dépense : le siège (réservations, contrats, salaires) ou la direction sur place (enveloppe). */
+export const PRODUCTION_PAYERS = [
+  { key: "office", label: "Siège" },
+  { key: "direction", label: "Direction" },
+];
+export const productionPayer = (value, fallback = "office") => (value === "office" || value === "direction" ? value : fallback);
+
 export const DEFAULT_PRODUCTION_EXPENSES = [
-  { key: "accommodation", label: "Hébergement gîte", category: "Hébergement", unit: "fixed", quantity: 1, unitAmount: 8550 },
-  { label: "Activités prestataires", category: "Activités", unit: "manual", quantity: 32, unitAmount: 200 },
-  { label: "Pédagogie et petit matériel", category: "Péda et autre", unit: "perPerson", quantity: 1, unitAmount: 30 },
-  { label: "Assurance", category: "Péda et autre", unit: "fixed", quantity: 1, unitAmount: 400 },
-  { label: "Communication", category: "Péda et autre", unit: "fixed", quantity: 1, unitAmount: 500 },
-  { label: "Frais animateurs", category: "RH", unit: "perStaff", quantity: 1, unitAmount: 200 },
-  { label: "Frais divers", category: "Péda et autre", unit: "fixed", quantity: 1, unitAmount: 1000 },
+  { key: "accommodation", label: "Hébergement gîte", category: "Hébergement", unit: "fixed", quantity: 1, unitAmount: 8550, paidBy: "office" },
+  { label: "Activités prestataires", category: "Activités", unit: "manual", quantity: 32, unitAmount: 200, paidBy: "office" },
+  { label: "Pédagogie et petit matériel", category: "Péda et autre", unit: "perPerson", quantity: 1, unitAmount: 30, paidBy: "direction" },
+  { label: "Assurance", category: "Péda et autre", unit: "fixed", quantity: 1, unitAmount: 400, paidBy: "office" },
+  { label: "Communication", category: "Péda et autre", unit: "fixed", quantity: 1, unitAmount: 500, paidBy: "office" },
+  { label: "Frais animateurs", category: "RH", unit: "perStaff", quantity: 1, unitAmount: 200, paidBy: "office" },
+  { label: "Frais divers", category: "Péda et autre", unit: "fixed", quantity: 1, unitAmount: 1000, paidBy: "direction" },
 ];
 
 export const DEFAULT_PRODUCTION_PLAN = {
@@ -44,6 +51,7 @@ export const DEFAULT_PRODUCTION_PLAN = {
   mealPlan: "full",
   mealsPerDay: 3,
   mealCostPerPerson: 8,
+  foodPaidBy: "direction",
   directorCount: 1,
   animatorCount: 4,
   animatorStaffingMode: "manual",
@@ -135,6 +143,7 @@ export function normalizeProductionExpense(line) {
     unit: PRODUCTION_UNITS.some((unit) => unit.key === line?.unit) ? line.unit : "fixed",
     quantity: amount(line?.quantity ?? 1),
     unitAmount: amount(line?.unitAmount),
+    paidBy: productionPayer(line?.paidBy),
   };
 }
 
@@ -154,6 +163,7 @@ export function normalizeProductionPlan(plan) {
     ageGroups: Array.isArray(merged.ageGroups) ? merged.ageGroups.map(String) : [],
     days: duration.days,
     nights: duration.nights,
+    foodPaidBy: productionPayer(merged.foodPaidBy, "direction"),
     expenses: Array.isArray(plan?.expenses)
       ? plan.expenses.map(normalizeProductionExpense)
       : base.expenses.map(normalizeProductionExpense),
@@ -272,6 +282,7 @@ export function computeProduction(planInput, options = {}) {
         ? `(${directorDays} j de direction × ${currency(plan.directorNetDay)} + ${animatorDays} j d’animation × ${currency(plan.animatorNetDay)}) × ${multiplier.toFixed(2)}`
         : `${staffCount} adultes × ${days} jours · coefficient ${multiplier.toFixed(2)}`,
       total: rhCost,
+      paidBy: "office",
       calculated: true,
     },
     {
@@ -282,10 +293,15 @@ export function computeProduction(planInput, options = {}) {
         ? `${amount(plan.mealsPerDay)} repas × ${mealBasis} × ${currency(plan.mealCostPerPerson)}`
         : "Pension complète incluse dans l’hébergement",
       total: foodCost,
+      paidBy: plan.foodPaidBy,
       calculated: true,
     },
   ];
   const allExpenseRows = [...expenseRows, ...calculatedExpenseRows];
+  // Répartition siège / direction : l'enveloppe direction est ce que la direction dépense sur place.
+  const directionExpenses = Math.round(allExpenseRows
+    .reduce((sum, line) => (line.paidBy === "direction" ? sum + amount(line.total) : sum), 0) * 100) / 100;
+  const officeExpenses = Math.round((totalExpenses - directionExpenses) * 100) / 100;
   const margin = Math.round((revenue - totalExpenses) * 100) / 100;
   const marginRate = revenue > 0 ? (margin / revenue) * 100 : 0;
   const breakEvenPrice = children > 0 ? totalExpenses / children : 0;
@@ -303,6 +319,8 @@ export function computeProduction(planInput, options = {}) {
     allExpenseRows,
     operationalExpenses,
     totalExpenses,
+    officeExpenses,
+    directionExpenses,
     margin,
     marginRate,
     breakEvenPrice,

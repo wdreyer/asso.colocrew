@@ -9,6 +9,7 @@ import { loadProductionPlans } from "@/src/lib/serverProductionPlans";
 import { sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { buildSessionCatalog } from "@/src/lib/sessionCatalog";
 import { sessionBudgetRef } from "@/src/lib/serverBudgetProjection";
+import { isDirectionBudgetPost } from "@/src/lib/sessionOperations";
 
 /**
  * Montant transport d'une inscription rangé par ville. Un aller et un retour par deux villes différentes
@@ -48,15 +49,29 @@ export async function GET(request) {
           statuses: ["validated", "waitlist"], includeArchived: false, withMoney: true,
         }),
         budgetRef.get(),
-        budgetRef.collection("expenses").select("amountCents", "status").get(),
+        budgetRef.collection("expenses").select("amountCents", "status", "postId").get(),
       ]);
-      // Budget de la session : montant accordé aux postes et dépenses engagées (hors refusées ou annulées).
-      const budget = {
-        allocated: (budgetDoc.data()?.posts || []).reduce((sum, post) => sum + (Number(post.amountCents) || 0), 0) / 100,
-        spent: expenses.docs.reduce((sum, entry) => (
-          ["rejected", "cancelled"].includes(entry.get("status")) ? sum : sum + (Number(entry.get("amountCents")) || 0)
-        ), 0) / 100,
-      };
+      // Budget de la session : montant accordé aux postes et dépenses engagées (hors refusées ou annulées),
+      // en tout et pour l'enveloppe de la direction.
+      const posts = budgetDoc.data()?.posts || [];
+      const directionPosts = new Set(posts.filter(isDirectionBudgetPost).map((post) => post.id));
+      const budget = { allocated: 0, spent: 0, direction: { allocated: 0, spent: 0 } };
+      for (const post of posts) {
+        const cents = Number(post.amountCents) || 0;
+        budget.allocated += cents;
+        if (directionPosts.has(post.id)) budget.direction.allocated += cents;
+      }
+      for (const entry of expenses.docs) {
+        if (["rejected", "cancelled"].includes(entry.get("status"))) continue;
+        const cents = Number(entry.get("amountCents")) || 0;
+        budget.spent += cents;
+        if (directionPosts.has(entry.get("postId"))) budget.direction.spent += cents;
+      }
+      for (const scope of [budget, budget.direction]) {
+        scope.allocated /= 100;
+        scope.spent /= 100;
+      }
+      budget.configured = posts.length > 0;
       const totals = { validated: 0, waitlist: 0 };
       // Ventes des inscriptions validées : séjour et transport séparés, pour la production.
       const sales = { stay: 0, transport: 0, priced: 0, unpriced: 0, byCity: {} };

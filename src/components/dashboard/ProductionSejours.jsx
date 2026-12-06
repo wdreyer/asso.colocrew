@@ -18,7 +18,7 @@ import ProductionStayTracking from "./ProductionStayTracking";
 import ProductionStaySummary from "./ProductionStaySummary";
 import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 import {
-  PRODUCTION_REPORT_ID, PRODUCTION_UNITS, DEFAULT_PRODUCTION_EXPENSES,
+  PRODUCTION_REPORT_ID, PRODUCTION_UNITS, PRODUCTION_PAYERS, DEFAULT_PRODUCTION_EXPENSES,
   amount, currency, deepClone, daysBetween, addDays,
   normalizeProductionExpense, normalizeProductionPlan, computeProduction, computeProductionSession,
   productionScenarios, sessionChildCount,
@@ -380,8 +380,10 @@ export default function ProductionSejours() {
     children: sum.children + result.childCount,
     revenue: sum.revenue + result.revenue,
     expenses: sum.expenses + result.totalExpenses,
+    office: sum.office + result.officeExpenses,
+    direction: sum.direction + result.directionExpenses,
     margin: sum.margin + result.margin,
-  }), { children: 0, revenue: 0, expenses: 0, margin: 0 });
+  }), { children: 0, revenue: 0, expenses: 0, office: 0, direction: 0, margin: 0 });
   const planDirty = Boolean(selectedPlan) && savedPlans.current.get(selectedPlan.id)?.fingerprint !== planFingerprint(selectedPlan);
 
   const simulatedDirectorNet = selectedPlan ? amount(selectedPlan.directorCount) * amount(selectedPlan.directorNetDay) * amount(selectedPlan.days) : 0;
@@ -905,6 +907,8 @@ export default function ProductionSejours() {
             <dl className="psheet-kpis">
               <div><dt>Recettes</dt><dd>{currency(planTotals.revenue)}</dd></div>
               <div><dt>Dépenses</dt><dd>{currency(planTotals.expenses)}</dd></div>
+              <div><dt>dont siège</dt><dd>{currency(planTotals.office)}</dd></div>
+              <div><dt>dont enveloppe direction</dt><dd>{currency(planTotals.direction)}</dd></div>
               <div>
                 <dt>Marge</dt>
                 <dd className={planTotals.margin < 0 ? "is-negative" : "is-positive"}>
@@ -971,7 +975,7 @@ export default function ProductionSejours() {
                 <thead>
                   <tr>
                     <th scope="col">Session</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col" className="is-num">Enfants</th>
-                    <th scope="col" className="is-num">Recettes</th><th scope="col" className="is-num">Dépenses</th><th scope="col" className="is-num">Marge</th><th scope="col"><span className="sr-only">Retirer</span></th>
+                    <th scope="col" className="is-num">Recettes</th><th scope="col" className="is-num">Dépenses</th><th scope="col" className="is-num">Enveloppe direction</th><th scope="col" className="is-num">Marge</th><th scope="col"><span className="sr-only">Retirer</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -989,6 +993,7 @@ export default function ProductionSejours() {
                         <td>{numberCell(sessionChildCount(selectedPlan, session), (value) => setSessionChildCount(index, value), { min: 0, step: 1, "aria-label": `Enfants S${index + 1}` })}</td>
                         <td className="is-num psheet-computed">{currency(result.revenue)}</td>
                         <td className="is-num psheet-computed">{currency(result.totalExpenses)}</td>
+                        <td className="is-num psheet-computed">{currency(result.directionExpenses)}</td>
                         <td className={"is-num psheet-computed " + (result.margin < 0 ? "is-negative" : "is-positive")}>{currency(result.margin)}</td>
                         <td><button type="button" className="psheet-remove" onClick={() => removeSession(index)} disabled={sessions.length <= 1} aria-label={`Retirer S${index + 1}`}>×</button></td>
                       </tr>
@@ -1001,6 +1006,7 @@ export default function ProductionSejours() {
                     <td className="is-num">{planTotals.children}</td>
                     <td className="is-num">{currency(planTotals.revenue)}</td>
                     <td className="is-num">{currency(planTotals.expenses)}</td>
+                    <td className="is-num">{currency(planTotals.direction)}</td>
                     <td className={"is-num " + (planTotals.margin < 0 ? "is-negative" : "is-positive")}>{currency(planTotals.margin)}</td>
                     <td />
                   </tr>
@@ -1086,7 +1092,7 @@ export default function ProductionSejours() {
               <table className="psheet-table psheet-expenses">
                 <thead>
                   <tr>
-                    <th scope="col">Intitulé</th><th scope="col">Catégorie</th><th scope="col">Unité</th><th scope="col" className="is-num">Qté</th>
+                    <th scope="col">Intitulé</th><th scope="col">Catégorie</th><th scope="col">Réglé par</th><th scope="col">Unité</th><th scope="col" className="is-num">Qté</th>
                     <th scope="col" className="is-num">Prix unit.</th><th scope="col">Calcul</th><th scope="col" className="is-num">Total</th><th scope="col"><span className="sr-only">Retirer</span></th>
                   </tr>
                 </thead>
@@ -1099,6 +1105,11 @@ export default function ProductionSejours() {
                           <span style={{ background: categoryColor(line.category) }} aria-hidden="true" />
                           <input className="psheet-input" aria-label="Catégorie" value={line.category || ""} placeholder="Catégorie" onChange={(event) => updateExpense(index, { category: event.target.value })} />
                         </div>
+                      </td>
+                      <td>
+                        <select className={"psheet-input psheet-payer" + (line.paidBy === "direction" ? " is-direction" : "")} aria-label="Réglé par" value={line.paidBy} onChange={(event) => updateExpense(index, { paidBy: event.target.value })}>
+                          {PRODUCTION_PAYERS.map((payer) => <option key={payer.key} value={payer.key}>{payer.label}</option>)}
+                        </select>
                       </td>
                       <td>
                         <select className="psheet-input" aria-label="Unité" value={line.unit || "fixed"} onChange={(event) => updateExpense(index, { unit: event.target.value })}>
@@ -1115,6 +1126,7 @@ export default function ProductionSejours() {
                   <tr className="is-calculated">
                     <td><strong>Salaires et charges</strong></td>
                     <td>RH</td>
+                    <td className="psheet-payer">Siège</td>
                     <td colSpan="3" className="psheet-hint">calculé depuis l’équipe</td>
                     <td className="psheet-hint">{computed.calculatedExpenseRows[0].formula}</td>
                     <td className="is-num"><strong>{currency(computed.rhCost)}</strong></td>
@@ -1123,6 +1135,13 @@ export default function ProductionSejours() {
                   <tr className="is-calculated">
                     <td><strong>Nourriture</strong></td>
                     <td>Nourriture</td>
+                    <td>
+                      {selectedPlan.mealPlan === "autogestion"
+                        ? <select className={"psheet-input psheet-payer" + (selectedPlan.foodPaidBy === "direction" ? " is-direction" : "")} aria-label="Nourriture réglée par" value={selectedPlan.foodPaidBy} onChange={(event) => updatePlan({ foodPaidBy: event.target.value })}>
+                          {PRODUCTION_PAYERS.map((payer) => <option key={payer.key} value={payer.key}>{payer.label}</option>)}
+                        </select>
+                        : <span className="psheet-hint">—</span>}
+                    </td>
                     {selectedPlan.mealPlan === "autogestion" ? (
                       <>
                         <td className="psheet-hint">repas / jour · € / repas</td>
@@ -1136,7 +1155,9 @@ export default function ProductionSejours() {
                   </tr>
                 </tbody>
                 <tfoot>
-                  <tr><th scope="row" colSpan="6">Total des dépenses (S1)</th><td className="is-num">{currency(computed.totalExpenses)}</td><td /></tr>
+                  <tr><th scope="row" colSpan="7">Total des dépenses (S1)</th><td className="is-num">{currency(computed.totalExpenses)}</td><td /></tr>
+                  <tr className="is-split"><th scope="row" colSpan="7">dont réglé par le siège</th><td className="is-num">{currency(computed.officeExpenses)}</td><td /></tr>
+                  <tr className="is-split"><th scope="row" colSpan="7">dont enveloppe de la direction (dépensée sur place)</th><td className="is-num">{currency(computed.directionExpenses)}</td><td /></tr>
                 </tfoot>
               </table>
             </div>

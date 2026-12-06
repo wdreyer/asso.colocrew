@@ -62,7 +62,9 @@ export default function ProductionStaySummary({ plan, stay, catalogSessions, bre
     children: sum.children + computed.childCount,
     revenue: sum.revenue + computed.revenue,
     expenses: sum.expenses + computed.totalExpenses,
-  } : sum, { children: 0, revenue: 0, expenses: 0 });
+    office: sum.office + computed.officeExpenses,
+    direction: sum.direction + computed.directionExpenses,
+  } : sum, { children: 0, revenue: 0, expenses: 0, office: 0, direction: 0 });
   const plannedMargin = planned.revenue - planned.expenses;
   const actual = rows.reduce((sum, { session }) => {
     const count = session && counts?.[session.id];
@@ -76,8 +78,10 @@ export default function ProductionStaySummary({ plan, stay, catalogSessions, bre
       transport: sum.transport + (count.sales?.transport || 0),
       unpriced: sum.unpriced + (count.sales?.unpriced || 0),
       spent: sum.spent + (count.budget?.spent || 0),
+      directionAllocated: sum.directionAllocated + (count.budget?.direction?.allocated || 0),
+      directionSpent: sum.directionSpent + (count.budget?.direction?.spent || 0),
     };
-  }, { validated: 0, capacity: 0, waitlist: 0, stay: 0, transport: 0, unpriced: 0, spent: 0 });
+  }, { validated: 0, capacity: 0, waitlist: 0, stay: 0, transport: 0, unpriced: 0, spent: 0, directionAllocated: 0, directionSpent: 0 });
   const rate = actual.capacity > 0 ? Math.min(Math.round((actual.validated / actual.capacity) * 100), 100) : null;
 
   const categories = useMemo(() => {
@@ -111,7 +115,7 @@ export default function ProductionStaySummary({ plan, stay, catalogSessions, bre
       </header>
 
       {error && <p className="text-sm text-red-700" role="alert">Les inscriptions et les ventes n’ont pas pu être chargées.</p>}
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Chiffres clés">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Chiffres clés">
         <div className="rounded-xl border border-[#e7dcec] bg-white p-4">
           <p className="text-xs font-bold text-[#6b5c7b]">Inscrits validés</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-[#24173D]">{loading ? "…" : actual.validated}{actual.capacity > 0 && <span className="text-base text-[#6b5c7b]"> / {actual.capacity}</span>}</p>
@@ -125,7 +129,11 @@ export default function ProductionStaySummary({ plan, stay, catalogSessions, bre
           sub={`séjour ${currency(actual.stay)} · transport ${currency(actual.transport)} · prévu ${currency(planned.revenue)} hors transport`
             + (actual.unpriced ? ` · ${actual.unpriced} dossier${actual.unpriced > 1 ? "s" : ""} sans devis` : "")} />
         <Tile label="Dépenses prévues" value={currency(planned.expenses)}
-          sub={linked ? `saisies par les sessions : ${loading ? "…" : currency(actual.spent)}` : "sessions pas encore publiées"} />
+          sub={`siège ${currency(planned.office)} · direction ${currency(planned.direction)}`
+            + (linked ? ` · saisies : ${loading ? "…" : currency(actual.spent)}` : "")} />
+        <Tile label="Enveloppe direction" value={currency(planned.direction)}
+          sub={!linked ? "prévue, sessions pas encore publiées" : loading ? "…"
+            : `accordée ${currency(actual.directionAllocated)} · dépensée ${currency(actual.directionSpent)}`} />
         <Tile label="Marge prévue" value={currency(plannedMargin)} tone={plannedMargin < 0 ? "bad" : "good"}
           sub={planned.revenue > 0 ? ((plannedMargin / planned.revenue) * 100).toFixed(1) + " % des recettes prévues" : "prix à fixer"} />
       </section>
@@ -133,7 +141,7 @@ export default function ProductionStaySummary({ plan, stay, catalogSessions, bre
       <section className="min-w-0 overflow-hidden rounded-2xl border border-[#e7dcec] bg-white shadow-sm" aria-labelledby="summary-sessions">
         <h3 id="summary-sessions" className="px-4 pt-4 text-base font-bold text-[#24173D] sm:px-5">Sessions</h3>
         <div className="mt-3 overflow-x-auto" role="region" aria-label="Sessions du séjour" tabIndex={0}>
-          <table className="w-full min-w-[820px] border-collapse">
+          <table className="w-full min-w-[960px] border-collapse">
             <thead>
               <tr>
                 <th scope="col" className={head}>Dates</th>
@@ -143,6 +151,7 @@ export default function ProductionStaySummary({ plan, stay, catalogSessions, bre
                 <th scope="col" className={head + " text-right"}>CA séjour</th>
                 <th scope="col" className={head + " text-right"}>CA transport</th>
                 <th scope="col" className={head + " text-right"}>Dépenses saisies</th>
+                <th scope="col" className={head + " text-right"}>Enveloppe direction</th>
                 <th scope="col" className={head + " text-right"}>Prévu : enfants</th>
                 <th scope="col" className={head + " text-right"}>Prévu : marge</th>
               </tr>
@@ -161,6 +170,11 @@ export default function ProductionStaySummary({ plan, stay, catalogSessions, bre
                     <td className={cell + " text-right"}>{count ? currency(count.sales?.stay || 0) : "—"}</td>
                     <td className={cell + " text-right"}>{count ? currency(count.sales?.transport || 0) : "—"}</td>
                     <td className={cell + " text-right"}>{count?.budget ? currency(count.budget.spent) : "—"}</td>
+                    <td className={cell + " text-right"}>
+                      {count?.budget?.configured
+                        ? <>{currency(count.budget.direction.spent)}<span className="text-[#6b5c7b]"> / {currency(count.budget.direction.allocated)}</span></>
+                        : computed ? <span className="text-[#6b5c7b]">prévu {currency(computed.directionExpenses)}</span> : "—"}
+                    </td>
                     <td className={cell + " text-right"}>{computed ? computed.childCount : "—"}</td>
                     <td className={cell + " text-right " + (computed && computed.margin < 0 ? "text-[#b42318]" : "")}>{computed ? currency(computed.margin) : "—"}</td>
                   </tr>

@@ -31,7 +31,8 @@ function importProduction(draft, projection) {
     let suffix = 2;
     while (names.has(postName(label))) label = base + " (" + suffix++ + ")";
     names.add(postName(label));
-    rows.push({ ...initialPost(label, "office"), amount: String(costSuggestion(line, projection) / 100), productionKey: line.key });
+    // Le payeur choisi dans la Production : siège, ou enveloppe de la direction.
+    rows.push({ ...initialPost(label, line.paidBy === "direction" ? "direction" : "office"), amount: String(costSuggestion(line, projection) / 100), productionKey: line.key });
   }
   return rows;
 }
