@@ -8,6 +8,7 @@ import { adminDb } from "@/src/lib/serverFirebase";
 import { loadProductionPlans } from "@/src/lib/serverProductionPlans";
 import { sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { buildSessionCatalog } from "@/src/lib/sessionCatalog";
+import { sessionBudgetRef } from "@/src/lib/serverBudgetProjection";
 
 /**
  * Montant transport d'une inscription rangé par ville. Un aller et un retour par deux villes différentes
@@ -41,9 +42,21 @@ export async function GET(request) {
     const sessions = catalog.filter((session) => stayIds.has(session.sejourId));
 
     const counts = await Promise.all(sessions.map(async (session) => {
-      const bookings = await sessionFamilyBookings({ db, session, getCatalog: () => catalog }, {
-        statuses: ["validated", "waitlist"], includeArchived: false, withMoney: true,
-      });
+      const budgetRef = sessionBudgetRef(db, session);
+      const [bookings, budgetDoc, expenses] = await Promise.all([
+        sessionFamilyBookings({ db, session, getCatalog: () => catalog }, {
+          statuses: ["validated", "waitlist"], includeArchived: false, withMoney: true,
+        }),
+        budgetRef.get(),
+        budgetRef.collection("expenses").select("amountCents", "status").get(),
+      ]);
+      // Budget de la session : montant accordé aux postes et dépenses engagées (hors refusées ou annulées).
+      const budget = {
+        allocated: (budgetDoc.data()?.posts || []).reduce((sum, post) => sum + (Number(post.amountCents) || 0), 0) / 100,
+        spent: expenses.docs.reduce((sum, entry) => (
+          ["rejected", "cancelled"].includes(entry.get("status")) ? sum : sum + (Number(entry.get("amountCents")) || 0)
+        ), 0) / 100,
+      };
       const totals = { validated: 0, waitlist: 0 };
       // Ventes des inscriptions validées : séjour et transport séparés, pour la production.
       const sales = { stay: 0, transport: 0, priced: 0, unpriced: 0, byCity: {} };
@@ -61,7 +74,7 @@ export async function GET(request) {
       }
       sales.stay = Math.round(sales.stay * 100) / 100;
       sales.transport = Math.round(sales.transport * 100) / 100;
-      return [session.id, { ...totals, sales }];
+      return [session.id, { ...totals, sales, budget }];
     }));
     return sessionJson({ counts: Object.fromEntries(counts) });
   } catch (error) {

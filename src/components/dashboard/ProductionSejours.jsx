@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, useMemo, useRef, useState, useEffect } from "react";
-import { createPortal } from "react-dom";
 import { collection, doc, getDoc, getDocs, runTransaction, serverTimestamp } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import { db } from "@/src/lib/firebase";
@@ -16,6 +15,7 @@ import { productionPlanIsValidated, productionStaysByPlan, productionStayType, P
 import { Badge, EmptyState } from "@/src/components/espace/ui";
 import ProductionSeasonTable from "./ProductionSeasonTable";
 import ProductionStayTracking from "./ProductionStayTracking";
+import ProductionStaySummary from "./ProductionStaySummary";
 import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 import {
   PRODUCTION_REPORT_ID, PRODUCTION_UNITS, DEFAULT_PRODUCTION_EXPENSES,
@@ -23,29 +23,6 @@ import {
   normalizeProductionExpense, normalizeProductionPlan, computeProduction, computeProductionSession,
   productionScenarios, sessionChildCount,
 } from "@/src/lib/productionBudget";
-
-/* ─── KPI icon SVGs ──────────────────────────────────────────────────── */
-function IconCoins() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor">
-      <path d="M17 7a5 5 0 0 0-4-2c-2.8 0-5 2.5-5 7s2.2 7 5 7a5 5 0 0 0 4-2M4 10h7M4 14h6" />
-    </svg>
-  );
-}
-function IconTrend({ up = true }) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor">
-      {up ? <path d="M3 17l6-6 4 4 8-8M15 7h6v6" /> : <path d="M3 7l6 6 4-4 8 8M15 17h6v-6" />}
-    </svg>
-  );
-}
-function IconTarget() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor">
-      <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" />
-    </svg>
-  );
-}
 
 const DAY_WIDTH = 28;
 const LABEL_WIDTH = 170;
@@ -59,15 +36,6 @@ const DEFAULT_PRODUCTION = {
 // Le plan ouvert est un choix d'écran, propre à chaque personne.
 const SELECTED_PLAN_KEY = "colocrew.production.selectedPlanId";
 
-const PRODUCTION_TABS = [
-  { key: "assumptions", label: "Séjour & RH" },
-  { key: "food", label: "Nourriture" },
-  { key: "expenses", label: "Tableau dépenses" },
-  { key: "summary", label: "Synthèse" },
-  { key: "profitability", label: "Rentabilité" },
-  { key: "publish", label: "Fiche et publication" },
-];
-
 const PRICE_TIERS = [
   { key: "low", label: "Prix bas", rate: 0.05 },
   { key: "mid", label: "Prix moyen", rate: 0.12 },
@@ -77,13 +45,6 @@ const PRICE_TIERS = [
 const SEASONS = ["Hiver", "Été"];
 const AGE_GROUP_OPTIONS = ["6-8 ans", "9-11 ans", "12-14 ans", "15-17 ans"];
 const WEEKDAY_LETTERS_MON_FIRST = ["L", "M", "M", "J", "V", "S", "D"];
-
-const WIZARD_STEP_DEFS = [
-  { key: "identity", label: "Séjour" },
-  { key: "weeks", label: "Semaines & RH" },
-  { key: "expenses", label: "Budget" },
-  { key: "pricing", label: "Prix & rentabilité" },
-];
 
 function formatFr(dateStr) {
   if (!dateStr) return "-";
@@ -111,11 +72,6 @@ function comparableExpenseLabel(value) {
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase();
-}
-
-function isAccommodationExpense(line) {
-  const searchable = comparableExpenseLabel(`${line?.label || ""} ${line?.category || ""}`);
-  return line?.key === "accommodation" || searchable.includes("hebergement");
 }
 
 const CATEGORY_COLORS = ["#f97316", "#10b981", "#6366f1", "#b8336a", "#0ea5e9", "#a855f7"];
@@ -365,18 +321,8 @@ export default function ProductionSejours() {
   const [view, setView] = useState("ideas");
   const [returnView, setReturnView] = useState("ideas");
   const [period, setPeriod] = useState("");
-  const [activeTab, setActiveTab] = useState("assumptions");
-  const [sensitivityRange, setSensitivityRange] = useState({ start: null, end: null, step: 1 });
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [wizardStep, setWizardStep] = useState(0);
-  const [wizardError, setWizardError] = useState("");
-  const [savingWizard, setSavingWizard] = useState(false);
-  const [createModalContext, setCreateModalContext] = useState(null);
-  const [portalMounted, setPortalMounted] = useState(false);
-
-  useEffect(() => {
-    setPortalMounted(true);
-  }, []);
+  // Un séjour validé s’ouvre sur sa fiche en lecture ; « Modifier le plan » passe en tableur.
+  const [editingPlan, setEditingPlan] = useState(false);
 
   // Dernière version enregistrée de chaque plan : seuls les plans modifiés sont réécrits, et une
   // révision plus récente en base signale qu'une autre personne a modifié le même plan entre-temps.
@@ -428,39 +374,20 @@ export default function ProductionSejours() {
   const selectedIsValidated = selectedPlan && productionPlanIsValidated(selectedPlan, linkedStay);
   const { openDate, closeDate } = sessionsRange(sessions);
   const computed = selectedPlan ? computeProductionSession(selectedPlan, sessions[0]) : null;
-  const accommodationExpense = selectedPlan?.expenses?.find(isAccommodationExpense);
-  const accommodationCost = amount(accommodationExpense?.unitAmount);
-
-  useEffect(() => {
-    if (activeTab === "food" && selectedPlan && selectedPlan.mealPlan !== "autogestion") {
-      setActiveTab("assumptions");
-    }
-  }, [activeTab, selectedPlan?.mealPlan]);
-
-  const visibleTabs = PRODUCTION_TABS.filter((tab) => tab.key !== "food" || (selectedPlan && selectedPlan.mealPlan === "autogestion"));
-  const wizardSteps = WIZARD_STEP_DEFS;
-  const safeWizardStep = Math.min(wizardStep, wizardSteps.length - 1);
-  const currentWizardStep = wizardSteps[safeWizardStep];
+  // Chiffres de chaque session, et du séjour entier (toutes sessions).
+  const sessionResults = useMemo(() => (selectedPlan ? sessions.map((session) => computeProductionSession(selectedPlan, session)) : []), [selectedPlan, sessions]);
+  const planTotals = sessionResults.reduce((sum, result) => ({
+    children: sum.children + result.childCount,
+    revenue: sum.revenue + result.revenue,
+    expenses: sum.expenses + result.totalExpenses,
+    margin: sum.margin + result.margin,
+  }), { children: 0, revenue: 0, expenses: 0, margin: 0 });
+  const planDirty = Boolean(selectedPlan) && savedPlans.current.get(selectedPlan.id)?.fingerprint !== planFingerprint(selectedPlan);
 
   const simulatedDirectorNet = selectedPlan ? amount(selectedPlan.directorCount) * amount(selectedPlan.directorNetDay) * amount(selectedPlan.days) : 0;
   const simulatedAnimatorNet = selectedPlan ? computed.animatorCount * amount(selectedPlan.animatorNetDay) * amount(selectedPlan.days) : 0;
-  const simulatedNet = simulatedDirectorNet + simulatedAnimatorNet;
-  const simulatedCharges = selectedPlan ? Math.max(computed.simulatedStaffCost - simulatedNet, 0) : 0;
-  const targetMarginRate = selectedPlan && amount(computed.revenue) > 0 ? computed.marginRate : 0;
-  const recommendedPrice = selectedPlan ? priceForMargin(computed, 0.12) : 0;
   const breakEvenChildren = useMemo(() => (selectedPlan ? findBreakEvenChildren(selectedPlan) : null), [selectedPlan]);
   const scenarios = useMemo(() => (selectedPlan ? productionScenarios(selectedPlan) : []), [selectedPlan]);
-  const sensitivityDefaultStart = selectedPlan ? Math.max(1, Math.min(amount(selectedPlan.childCount), breakEvenChildren || amount(selectedPlan.childCount)) - 5) : 1;
-  const sensitivityDefaultEnd = selectedPlan ? Math.max(amount(selectedPlan.childCount), breakEvenChildren || 0) + 10 : 1;
-  const sensitivityStart = sensitivityRange.start ?? sensitivityDefaultStart;
-  const sensitivityEnd = sensitivityRange.end ?? sensitivityDefaultEnd;
-  const sensitivityStep = Math.max(amount(sensitivityRange.step ?? 1), 1);
-  const sensitivityRows = [];
-  if (selectedPlan) {
-    for (let count = sensitivityStart; count <= sensitivityEnd && sensitivityRows.length < 200; count += sensitivityStep) {
-      sensitivityRows.push(computeProduction(selectedPlan, { childCount: count }));
-    }
-  }
   const [, validatedPlans] = useMemo(() => {
     const ideas = [];
     const validated = [];
@@ -539,55 +466,9 @@ export default function ProductionSejours() {
     setStatus(`${additions.length} poste${additions.length > 1 ? "s" : ""} du modèle EVCC ajouté${additions.length > 1 ? "s" : ""}.`);
   };
 
-  const setAccommodationCost = (value) => {
-    if (!selectedPlan) return;
-    const unitAmount = amount(value);
-    const expenseIndex = selectedPlan.expenses.findIndex(isAccommodationExpense);
-
-    if (expenseIndex === -1) {
-      updatePlan({
-        expenses: [
-          normalizeProductionExpense({ ...DEFAULT_PRODUCTION_EXPENSES[0], unitAmount }),
-          ...selectedPlan.expenses,
-        ],
-      });
-      return;
-    }
-
-    updatePlan({
-      expenses: selectedPlan.expenses.map((line, index) => (
-        index === expenseIndex
-          ? normalizeProductionExpense({
-            ...line,
-            key: "accommodation",
-            label: line.label || "Hébergement gîte",
-            category: line.category || "Hébergement",
-            unitAmount,
-          })
-          : line
-      )),
-    });
-  };
-
   const removeExpense = (expenseIndex) => {
     if (!selectedPlan) return;
     updatePlan({ expenses: selectedPlan.expenses.filter((_, index) => index !== expenseIndex) });
-  };
-
-  const setSessionCount = (value) => {
-    if (!selectedPlan) return;
-    const target = Math.max(1, Math.round(amount(value)));
-    if (target === sessions.length) return;
-    if (target > sessions.length) {
-      const additions = Array.from({ length: target - sessions.length }, () => ({
-        startDate: "",
-        endDate: "",
-        childCount: amount(selectedPlan.childCount),
-      }));
-      updatePlan({ sessions: [...sessions, ...additions] });
-    } else {
-      updatePlan({ sessions: sessions.slice(0, target) });
-    }
   };
 
   const addSession = () => {
@@ -605,17 +486,6 @@ export default function ProductionSejours() {
   const updateSession = (index, patch) => {
     if (!selectedPlan) return;
     updatePlan({ sessions: sessions.map((session, i) => (i === index ? { ...session, ...patch } : session)) });
-  };
-
-  const setPlanChildCount = (value) => {
-    if (!selectedPlan) return;
-    const childCount = amount(value);
-    updatePlan({
-      childCount,
-      sessions: sessions.map((session, index) => (
-        index === 0 ? { ...session, childCount } : session
-      )),
-    });
   };
 
   const setSessionChildCount = (index, value) => {
@@ -736,7 +606,7 @@ export default function ProductionSejours() {
     setLifecycle(null);
   }
 
-  const openCreateModal = () => {
+  const createPlan = () => {
     const id = `production-${Date.now()}`;
     const newPlan = normalizeProductionPlan({
       id,
@@ -765,80 +635,16 @@ export default function ProductionSejours() {
       notes: "",
       expenses: deepClone(DEFAULT_PRODUCTION_EXPENSES),
     });
-    setCreateModalContext({
-      planId: id,
-      previousSelectedPlanId: selectedPlanId,
-      previousView: view,
-    });
     writePlans([...plans, newPlan], id);
-    setWizardStep(0);
-    setWizardError("");
-    setShowCreateModal(true);
+    setReturnView(view === "plan" ? returnView : view);
+    setEditingPlan(true);
     setView("plan");
-  };
-
-  const cancelCreateModal = () => {
-    const draftId = createModalContext?.planId;
-    const nextPlans = draftId ? plans.filter((plan) => plan.id !== draftId) : plans;
-    const previousSelectedId = createModalContext?.previousSelectedPlanId;
-    const nextSelectedId = nextPlans.some((plan) => plan.id === previousSelectedId)
-      ? previousSelectedId
-      : (nextPlans[0]?.id || "");
-
-    writePlans(nextPlans, nextSelectedId);
-    setView(createModalContext?.previousView || "ideas");
-    setShowCreateModal(false);
-    setCreateModalContext(null);
-    setWizardError("");
-  };
-
-  const validateWizardStep = (step) => {
-    if (!selectedPlan) return "Le brouillon du séjour est introuvable.";
-    if (step === 0 && !String(selectedPlan.name || "").trim()) return "Renseigne le nom du séjour.";
-    if (step === 1 && selectedPlan.sessions.some((date) => date.startDate && date.endDate && !isDatedStaySession(date))) {
-      return "Vérifie l’ordre des dates de début et de fin.";
-    }
-    return "";
-  };
-
-  const goToNextWizardStep = () => {
-    const error = validateWizardStep(safeWizardStep);
-    if (error) {
-      setWizardError(error);
-      return;
-    }
-    setWizardError("");
-    setWizardStep(Math.min(safeWizardStep + 1, wizardSteps.length - 1));
-  };
-
-  const finishCreateModal = async () => {
-    for (const step of [0, 1]) {
-      const error = validateWizardStep(step);
-      if (error) {
-        setWizardStep(step);
-        setWizardError(error);
-        return;
-      }
-    }
-
-    setSavingWizard(true);
-    setWizardError("");
-    try {
-      await persistProduction();
-      setShowCreateModal(false);
-      setCreateModalContext(null);
-      setView("ideas");
-      setStatus(`Séjour « ${selectedPlan.name} » créé et enregistré.`);
-    } catch (error) {
-      setWizardError(`Enregistrement impossible : ${error?.message || "erreur inconnue"}`);
-    } finally {
-      setSavingWizard(false);
-    }
   };
 
   const openPlan = (planId) => {
     setProduction((previous) => ({ ...previous, selectedPlanId: planId }));
     setReturnView(view === "plan" ? returnView : view);
+    setEditingPlan(false);
     setView("plan");
   };
 
@@ -850,352 +656,49 @@ export default function ProductionSejours() {
     );
   }
 
-  /* ─── Shared budget section renderers (used in both the tabs and the
-     creation wizard, so the wizard covers the whole budget) ─────────── */
-  const renderIdentitySection = () => (
-    <div className="production-form-grid production-form-grid-3">
-      <label><span>Nom du séjour</span><input value={selectedPlan.name || ""} placeholder="ex : Colo Surf Camp" onChange={(event) => updatePlan({ name: event.target.value })} /></label>
-      <label>
-        <span>Type de séjour</span>
-        <select value={productionStayType(selectedPlan)} onChange={(event) => updatePlan({ stayType: event.target.value })}>
-          <option value="">Type à préciser</option>
-          {PRODUCTION_STAY_TYPES.map((type) => <option key={type.key} value={type.key}>{type.label}</option>)}
-        </select>
-      </label>
-      <label><span>Code séjour</span><input value={selectedPlan.stayCode || ""} placeholder="ex : ABC" onChange={(event) => updatePlan({ stayCode: event.target.value })} /></label>
-      <label><span>Lieu</span><input value={selectedPlan.location || ""} placeholder="ex : Dax, Landes" onChange={(event) => updatePlan({ location: event.target.value })} /></label>
-      <label>
-        <span>{!accommodationExpense || accommodationExpense.unit === "fixed" ? "Prix total de l’hébergement" : "Tarif unitaire de l’hébergement"}</span>
-        <input type="number" step="0.01" min="0" placeholder="ex : 8 550" value={accommodationCost || ""} onChange={(event) => setAccommodationCost(event.target.value)} />
-        <small className="production-field-hint">L’unité de calcul se règle dans le tableau des dépenses.</small>
-      </label>
-      <label>
-        <span>Couleur (calendrier)</span>
-        <input
-          type="color"
-          className="production-color-input"
-          value={selectedPlan.color || categoryColor(selectedPlan.name || selectedPlan.id)}
-          onChange={(event) => updatePlan({ color: event.target.value })}
-        />
-        <small className="production-field-hint">Sert à repérer ce séjour dans le calendrier.</small>
-      </label>
-    </div>
-  );
-
-  const renderCapacitySection = () => (
-    <>
-      <div className="production-form-grid production-form-grid-3">
-        <label>
-          <span>Nombre d'enfants en S1</span>
-          <input type="number" step="1" min="0" placeholder="ex : 30" value={selectedPlan.childCount || ""} onChange={(event) => setPlanChildCount(event.target.value)} />
-          <small className="production-field-hint">Chaque autre session peut avoir son propre effectif dans la section Semaines.</small>
-        </label>
-        <label>
-          <span>Capacité max (enfants)</span>
-          <input type="number" step="1" min="0" placeholder="ex : 35" value={selectedPlan.maxChildren || ""} onChange={(event) => updatePlan({ maxChildren: amount(event.target.value) })} />
-          <small className="production-field-hint">Le maximum que le lieu peut accueillir, pour info.</small>
-        </label>
-        <label>
-          <span>Recettes complémentaires</span>
-          <input type="number" step="0.01" min="0" placeholder="ex : 0" value={selectedPlan.extraRevenue || ""} onChange={(event) => updatePlan({ extraRevenue: amount(event.target.value) })} />
-          <small className="production-field-hint">Subventions, sponsors ou autres revenus hors prix de vente.</small>
-        </label>
-      </div>
-      <div className="production-age-chips">
-        {AGE_GROUP_OPTIONS.map((age) => (
-          <button
-            type="button"
-            key={age}
-            className={(selectedPlan.ageGroups || []).includes(age) ? "is-active" : ""}
-            onClick={() => toggleAgeGroup(age)}
-          >
-            {age}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-
-  const renderWeeksSection = () => (
-    <>
-      <div className="production-form-grid production-form-grid-3">
-        <label>
-          <span>Nombre de séjours</span>
-          <input type="number" min="1" step="1" value={sessions.length} onChange={(event) => setSessionCount(event.target.value)} />
-          <small className="production-field-hint">S1 fixe la durée. Pour les suivants, renseigne uniquement leur date de début.</small>
-        </label>
-        <label>
-          <span>Durée calculée depuis S1</span>
-          <input readOnly value={`${selectedPlan.days || 0} jour${selectedPlan.days > 1 ? "s" : ""} · ${selectedPlan.nights || 0} nuit${selectedPlan.nights > 1 ? "s" : ""}`} />
-          <small className="production-field-hint">Cette durée est automatiquement appliquée à tous les séjours.</small>
-        </label>
-      </div>
-      <div className="production-session-list">
-        {sessions.map((session, index) => (
-          <div className="production-session-row" key={index}>
-            <span className="production-session-label">S{index + 1}</span>
-            <label><span>Début</span><input type="date" value={session.startDate || ""} onChange={(event) => updateSession(index, { startDate: event.target.value })} /></label>
-            {index === 0 ? (
-              <label><span>Fin</span><input type="date" min={session.startDate || undefined} value={session.endDate || ""} onChange={(event) => updateSession(index, { endDate: event.target.value })} /></label>
-            ) : (
-              <div className={`production-session-end${session.endDate ? "" : " is-pending"}`}>
-                <span>Fin calculée</span>
-                <strong>{session.endDate ? formatFr(session.endDate) : "Après la saisie du début"}</strong>
-              </div>
-            )}
-            <label>
-              <span>Enfants</span>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={sessionChildCount(selectedPlan, session) || ""}
-                onChange={(event) => setSessionChildCount(index, event.target.value)}
-              />
-            </label>
-            <button type="button" className="production-session-remove" onClick={() => removeSession(index)} disabled={sessions.length <= 1} title="Retirer ce séjour">×</button>
-          </div>
-        ))}
-        <button type="button" className="dash-btn dash-btn-secondary" onClick={addSession}>+ Ajouter un séjour</button>
-      </div>
-    </>
-  );
-
-  const renderMealPlanSection = () => (
-    <div className="production-form-grid production-form-grid-2">
-      <label>
-        <span>Formule</span>
-        <select value={selectedPlan.mealPlan || "full"} onChange={(event) => setMealPlan(event.target.value)}>
-          <option value="full">Pension complète</option>
-          <option value="autogestion">Auto-gestion</option>
-        </select>
-      </label>
-      <label><span>Note</span><input readOnly value={selectedPlan.mealPlan === "autogestion" ? "Budget nourriture dans l'onglet dédié" : "Repas inclus, pas de suivi nourriture séparé"} /></label>
-    </div>
-  );
-
-  const renderRhSection = () => (
-    <>
-      <div className="production-subsection-head">
-        <h4>Simulation RH</h4>
-        <div className="production-toggle-group">
-          <button
-            type="button"
-            className={selectedPlan.animatorStaffingMode !== "ratio" ? "is-active" : ""}
-            onClick={() => updatePlan({ animatorStaffingMode: "manual" })}
-          >
-            Manuel
-          </button>
-          <button
-            type="button"
-            className={selectedPlan.animatorStaffingMode === "ratio" ? "is-active" : ""}
-            onClick={() => updatePlan({ animatorStaffingMode: "ratio" })}
-          >
-            Quota
-          </button>
-        </div>
-      </div>
-      <div className="production-form-grid production-form-grid-3">
-        <label><span>Nombre DS</span><input type="number" step="1" min="0" placeholder="ex : 1" value={selectedPlan.directorCount || ""} onChange={(event) => updatePlan({ directorCount: amount(event.target.value) })} /></label>
-        <label><span>Salaire DS net / jour</span><input type="number" step="0.01" min="0" placeholder="ex : 90" value={selectedPlan.directorNetDay || ""} onChange={(event) => updatePlan({ directorNetDay: amount(event.target.value) })} /></label>
-        {selectedPlan.animatorStaffingMode === "ratio" ? (
-          <label>
-            <span>1 animateur pour ___ enfants</span>
-            <input type="number" step="1" min="1" value={selectedPlan.animatorRatio ?? 8} onChange={(event) => updatePlan({ animatorRatio: amount(event.target.value) })} />
-          </label>
-        ) : (
-          <label><span>Nombre anims pour {amount(selectedPlan.childCount)} enfants</span><input type="number" step="1" min="0" placeholder="ex : 4" value={selectedPlan.animatorCount || ""} onChange={(event) => updatePlan({ animatorCount: amount(event.target.value) })} /><small className="production-field-hint">Ajusté au même taux pour un autre effectif (scénarios, sessions).</small></label>
-        )}
-        <label><span>Salaire anim net / jour</span><input type="number" step="0.01" min="0" placeholder="ex : 60" value={selectedPlan.animatorNetDay || ""} onChange={(event) => updatePlan({ animatorNetDay: amount(event.target.value) })} /></label>
-        <label>
-          <span>Coefficient chargé</span>
-          <input type="number" step="0.01" min="1" value={selectedPlan.staffCostMultiplier ?? 1.35} onChange={(event) => updatePlan({ staffCostMultiplier: amount(event.target.value) })} />
-          <small className="production-field-hint">Multiplie le salaire net pour estimer le coût employeur (1,35 = +35 % de charges).</small>
-        </label>
-        {selectedPlan.animatorStaffingMode === "ratio" && (
-          <label>
-            <span>Nombre d'animateurs (calculé)</span>
-            <input readOnly value={`${amount(selectedPlan.childCount)} enfants ÷ ${amount(selectedPlan.animatorRatio || 8)} = ${computed.animatorCount} animateur${computed.animatorCount > 1 ? "s" : ""}`} />
-          </label>
-        )}
-      </div>
-      <div className="production-rh-detail-grid">
-        <table className="production-mini-table">
-          <thead>
-            <tr><th>Poste</th><th>Calcul net</th><th>Net</th><th>Chargé</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Direction</td>
-              <td>{amount(selectedPlan.directorCount)} DS × {selectedPlan.days} j × {currency(selectedPlan.directorNetDay)}</td>
-              <td>{currency(simulatedDirectorNet)}</td>
-              <td>{currency(simulatedDirectorNet * amount(selectedPlan.staffCostMultiplier || 1))}</td>
-            </tr>
-            <tr>
-              <td>Animation</td>
-              <td>{computed.animatorCount} anims × {selectedPlan.days} j × {currency(selectedPlan.animatorNetDay)}</td>
-              <td>{currency(simulatedAnimatorNet)}</td>
-              <td>{currency(simulatedAnimatorNet * amount(selectedPlan.staffCostMultiplier || 1))}</td>
-            </tr>
-            <tr className="total">
-              <td>Total simulation</td>
-              <td>Coefficient chargé {amount(selectedPlan.staffCostMultiplier || 1).toFixed(2)}</td>
-              <td>{currency(simulatedNet)}</td>
-              <td>{currency(computed.simulatedStaffCost)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div className="production-rh-summary">
-        <div><span>Coût RH simulé (chargé)</span><strong>{currency(computed.simulatedStaffCost)}</strong></div>
-        <div><span>Dont charges patronales</span><strong>{currency(simulatedCharges)}</strong></div>
-      </div>
-    </>
-  );
-
-  const renderFoodSection = () => (
-    <>
-      <div className="production-form-grid production-form-grid-3">
-        <label><span>Repas / jour</span><input type="number" step="1" min="0" value={selectedPlan.mealsPerDay ?? 3} onChange={(event) => updatePlan({ mealsPerDay: amount(event.target.value) })} /></label>
-        <label><span>Coût / repas / personne</span><input type="number" step="0.01" min="0" placeholder="ex : 8" value={selectedPlan.mealCostPerPerson || ""} onChange={(event) => updatePlan({ mealCostPerPerson: amount(event.target.value) })} /></label>
-        <label><span>Personnes concernées</span><input readOnly value={`${amount(selectedPlan.childCount)} enfants + ${computed.staffCount} staff = ${amount(selectedPlan.childCount) + computed.staffCount}`} /></label>
-      </div>
-      <div className="production-rh-summary">
+  /* ─── Publication : bloc commun à la fiche d'un séjour validé et au plan en édition ─── */
+  const renderPublishSection = () => (
+    <section className="psheet-section">
+      <div className="psheet-section-head">
         <div>
-          <span>Formule</span>
-          <strong>{amount(selectedPlan.mealsPerDay)} repas × {selectedPlan.days} j × {amount(selectedPlan.childCount) + computed.staffCount} pers. × {currency(selectedPlan.mealCostPerPerson)}</strong>
+          <h3>Fiche séjour et publication</h3>
+          <p>{linkedStay
+            ? "Fiche liée · " + ({ online: "En ligne", offline: "Hors ligne", archived: "Archivée", draft: "Brouillon" })[linkedVisibility]
+              + (inOperations ? " · En préparation opérationnelle" : "")
+            : "Crée une fiche brouillon pour préparer les textes et les photos, puis choisis quand la mettre en ligne."}</p>
         </div>
-        <div><span>Coût nourriture total</span><strong>{currency(computed.foodCost)}</strong></div>
-      </div>
-    </>
-  );
-
-  const renderExpensesSection = () => (
-    <>
-      <div className="production-card-head" style={{ padding: "0 0 12px" }}>
-        <div />
         <div className="accounting-actions">
-          <button type="button" className="dash-btn dash-btn-secondary" onClick={addDefaultExpenses}>Ajouter le modèle EVCC</button>
-          <button type="button" className="dash-btn dash-btn-secondary" onClick={addExpense}>Ajouter un poste</button>
+          {!catalog.loading && linkedVisibility !== "archived" && (
+            <button type="button" className="dash-btn dash-btn-secondary" disabled={creatingStay} onClick={() => setLifecycle({
+              action: "operations", name: selectedPlan.name, stay: linkedStay,
+              dates: linkedVisibility === "online" ? linkedStay.dates : sessions,
+            })}>{inOperations ? "Retirer de l’espace opérationnel" : "Activer la préparation"}</button>
+          )}
+          {linkedStay && linkedVisibility !== "archived" && (
+            <button type="button" className="dash-btn dash-btn-danger" onClick={() => setLifecycle({
+              action: "archive", name: selectedPlan.name, planId: selectedPlan.id, stayId: linkedStayId,
+              linked: true, canRemoveProduction: true,
+            })}>Archiver le séjour</button>
+          )}
+          <button type="button" className="dash-btn dash-btn-secondary" onClick={saveStayDraft} disabled={creatingStay}>
+            {creatingStay ? "Enregistrement…" : linkedStayId ? "Synchroniser la fiche" : "Créer une fiche brouillon"}
+          </button>
+          <button type="button" className="dash-btn" disabled={creatingStay} onClick={() => setLifecycle({
+            action: "publish", name: selectedPlan.name, stay: linkedStay, dates: sessions, linked: true, canRemoveProduction: true,
+          })}>{linkedVisibility === "online" ? "Options de mise en ligne" : "Mettre en ligne"}</button>
         </div>
       </div>
-      <div className="production-table-wrap">
-        <table className="production-table production-spreadsheet">
-          <thead>
-            <tr>
-              <th>Intitulé</th>
-              <th>Catégorie</th>
-              <th>Unité</th>
-              <th>Qté</th>
-              <th>Prix unit.</th>
-              <th>Calcul</th>
-              <th>Total ligne</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {computed.expenseRows.map((line, index) => (
-              <tr key={index}>
-                <td><input className="production-text-input" value={line.label || ""} placeholder="ex: Hébergement, activités..." onChange={(event) => updateExpense(index, { label: event.target.value })} /></td>
-                <td>
-                  <div className="production-category-cell">
-                    <span className="production-cat-dot" style={{ background: categoryColor(line.category) }} />
-                    <input className="production-text-input" value={line.category || ""} placeholder="Catégorie" onChange={(event) => updateExpense(index, { category: event.target.value })} />
-                  </div>
-                </td>
-                <td>
-                  <select value={line.unit || "fixed"} onChange={(event) => updateExpense(index, { unit: event.target.value })}>
-                    {PRODUCTION_UNITS.map((unit) => <option key={unit.key} value={unit.key}>{unit.label}</option>)}
-                  </select>
-                </td>
-                <td><input className="production-number-input" type="number" step="0.01" value={line.quantity ?? 1} onChange={(event) => updateExpense(index, { quantity: amount(event.target.value) })} /></td>
-                <td><input className="production-number-input" type="number" step="0.01" value={line.unitAmount ?? 0} onChange={(event) => updateExpense(index, { unitAmount: amount(event.target.value) })} /></td>
-                <td className="production-formula-cell">{line.formula}</td>
-                <td><strong>{currency(line.total)}</strong></td>
-                <td><button type="button" className="accounting-table-remove" onClick={() => removeExpense(index)}>Supprimer</button></td>
-              </tr>
-            ))}
-            {computed.calculatedExpenseRows.map((line) => (
-              <tr className="production-system-expense" key={line.key}>
-                <td>
-                  <strong>{line.label}</strong>
-                  <small>Calcul automatique</small>
-                </td>
-                <td>
-                  <div className="production-category-cell">
-                    <span className="production-cat-dot" style={{ background: categoryColor(line.category) }} />
-                    <strong>{line.category}</strong>
-                  </div>
-                </td>
-                <td><span className="production-system-badge">Calculé</span></td>
-                <td>—</td>
-                <td>—</td>
-                <td className="production-formula-cell">{line.formula}</td>
-                <td><strong>{currency(line.total)}</strong></td>
-                <td><span className="production-system-badge">Auto</span></td>
-              </tr>
-            ))}
-            <tr className="total">
-              <td colSpan="6">Total des dépenses</td>
-              <td>{currency(computed.totalExpenses)}</td>
-              <td></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div className="production-line-sums">
-        <h4>Somme par intitulé</h4>
-        <div>
-          {computed.allExpenseRows.map((line, index) => (
-            <span key={line.key || `${line.label}-${index}`}>
-              <strong>{line.label || "Sans intitulé"}</strong>
-              {currency(line.total)}
-            </span>
-          ))}
-        </div>
-      </div>
-    </>
+      <p className="production-field-hint">
+        La synchronisation reprend les dates et le prix du plan ({currency(publicPriceFor(selectedPlan))} affiché) sur la fiche liée.
+        La préparation opérationnelle peut commencer avant l’ouverture des ventes.
+      </p>
+    </section>
   );
 
-  const renderPricingSection = () => (
-    <>
-      <div className="production-form-grid production-form-grid-2">
-        <label>
-          <span>Prix du séjour / enfant (hors transport)</span>
-          <input type="number" step="0.01" min="0" placeholder="ex : 250" value={selectedPlan.pricePerChild || ""} onChange={(event) => updatePlan({ pricePerChild: amount(event.target.value) })} />
-          <small className="production-field-hint">Ce montant sert au calcul des recettes et de la marge.</small>
-        </label>
-        <label>
-          <span>Prix affiché / enfant</span>
-          <input type="number" step="0.01" min="0" placeholder={String(selectedPlan.pricePerChild || "")} value={selectedPlan.catalogPricePerChild || ""} onChange={(event) => updatePlan({ catalogPricePerChild: amount(event.target.value) })} />
-          <small className="production-field-hint">Facultatif. Ce prix est utilisé lors de la publication de la fiche séjour.</small>
-        </label>
-      </div>
-      <div className="production-price-tiers">
-        {PRICE_TIERS.map((tier) => {
-          const price = priceForMargin(computed, tier.rate);
-          const isActive = Math.abs(price - amount(selectedPlan.pricePerChild)) < 0.01;
-          return (
-            <div className={`production-price-tier ${isActive ? "is-active" : ""}`} key={tier.key}>
-              <span>{tier.label}</span>
-              <strong>{currency(price)}</strong>
-              <small>marge visée {(tier.rate * 100).toFixed(0)} %</small>
-              <button type="button" className="dash-btn dash-btn-secondary" onClick={() => updatePlan({ pricePerChild: price })}>
-                Utiliser
-              </button>
-            </div>
-          );
-        })}
-      </div>
-      <div className="production-breakeven-badge">
-        <IconTarget />
-        <span>
-          {breakEvenChildren != null
-            ? `Seuil de rentabilité : ${breakEvenChildren} enfants (marge ≥ 0 €)`
-            : "Seuil de rentabilité non atteint sur la plage testée (jusqu'à 200 enfants)"}
-        </span>
-      </div>
-    </>
+  /** Cellule de saisie numérique du tableur : vide plutôt que 0. */
+  const numberCell = (value, onChange, { keepZero = false, ...props } = {}) => (
+    <input type="number" inputMode="decimal" className="psheet-input psheet-number" value={value || (keepZero && value === 0) ? value : ""}
+      onChange={(event) => onChange(event.target.value)} {...props} />
   );
 
   return (
@@ -1206,8 +709,8 @@ export default function ProductionSejours() {
           <p>Tous les séjours d’une période, de l’idée à la vente : étape, dates, chiffres prévus et inscrits.</p>
         </div>
         <div className="accounting-actions">
-          {view !== "plan" && <button type="button" className="dash-btn dash-btn-primary" onClick={openCreateModal}>+ Nouveau séjour</button>}
-          {(view === "plan" || view === "seasons") && <button type="button" className="dash-btn" disabled={savingPlan} onClick={() => saveProduction()}>Enregistrer</button>}
+          {view !== "plan" && <button type="button" className="dash-btn dash-btn-primary" onClick={createPlan}>+ Nouveau séjour</button>}
+          {view === "seasons" && <button type="button" className="dash-btn" disabled={savingPlan} onClick={() => saveProduction()}>Enregistrer</button>}
         </div>
       </header>
       {view === "ideas" ? (
@@ -1224,61 +727,6 @@ export default function ProductionSejours() {
       {status && <p className="accounting-status" role="status">{status}</p>}
       {lifecycle && <StayLifecycleDialog request={lifecycle} onClose={() => setLifecycle(null)} onConfirm={confirmLifecycle} />}
 
-      {showCreateModal && selectedPlan && portalMounted && createPortal(
-        <div className="dash-modal-backdrop">
-          <div className="dash-modal-card dash-modal-lg" onClick={(event) => event.stopPropagation()}>
-            <div className="dash-modal-header">
-              <h3>Nouveau séjour — {currentWizardStep.label} ({safeWizardStep + 1}/{wizardSteps.length})</h3>
-              <button type="button" className="dash-btn dash-btn-secondary" onClick={cancelCreateModal} disabled={savingWizard}>Annuler</button>
-            </div>
-            <div className="dash-modal-body">
-              <div className="production-wizard-recap">
-                <span>Recettes <strong>{currency(computed.revenue)}</strong></span>
-                <span>Dépenses totales <strong>{currency(computed.totalExpenses)}</strong></span>
-                <span>Marge <strong className={computed.margin >= 0 ? "production-margin-positive" : "production-margin-negative"}>{currency(computed.margin)} ({computed.marginRate.toFixed(1)} %)</strong></span>
-              </div>
-              {wizardError && <p className="production-wizard-error" role="alert">{wizardError}</p>}
-              {currentWizardStep.key === "identity" && (
-                <>
-                  {renderIdentitySection()}
-                  <div className="production-subsection-head"><h4>Capacité</h4></div>
-                  {renderCapacitySection()}
-                </>
-              )}
-              {currentWizardStep.key === "weeks" && (
-                <>
-                  {renderWeeksSection()}
-                  {renderMealPlanSection()}
-                  {renderRhSection()}
-                </>
-              )}
-              {currentWizardStep.key === "expenses" && (
-                <>
-                  {selectedPlan.mealPlan === "autogestion" && (
-                    <>
-                      <div className="production-subsection-head"><h4>Nourriture</h4></div>
-                      {renderFoodSection()}
-                    </>
-                  )}
-                  <div className="production-subsection-head"><h4>Dépenses</h4></div>
-                  {renderExpensesSection()}
-                </>
-              )}
-              {currentWizardStep.key === "pricing" && renderPricingSection()}
-            </div>
-            <div className="dash-modal-actions production-wizard-actions">
-              {safeWizardStep > 0 && (
-                <button type="button" className="dash-btn dash-btn-secondary" onClick={() => { setWizardError(""); setWizardStep(safeWizardStep - 1); }} disabled={savingWizard}>Précédent</button>
-              )}
-              <button type="button" className="dash-btn dash-btn-secondary" onClick={finishCreateModal} disabled={savingWizard}>{savingWizard ? "Enregistrement…" : "Enregistrer le brouillon"}</button>
-              {safeWizardStep < wizardSteps.length - 1 && (
-                <button type="button" className="dash-btn" onClick={goToNextWizardStep} disabled={savingWizard}>Suivant</button>
-              )}
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
 
       {view === "ideas" ? (
         <ProductionSeasonTable plans={plans} staysByPlan={staysByPlan} catalog={catalog} period={period} onPeriodChange={setPeriod} onOpen={openPlan} />
@@ -1433,262 +881,308 @@ export default function ProductionSejours() {
         <div className="production-main">
           <div className="production-empty-state">
             <p>Aucune simulation de production pour l'instant.</p>
-            <button type="button" className="dash-btn" onClick={openCreateModal}>+ Nouveau séjour</button>
+            <button type="button" className="dash-btn" onClick={createPlan}>+ Nouveau séjour</button>
           </div>
         </div>
       ) : (
-        <fieldset disabled={savingPlan} className="production-main min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#e7dcec] bg-white p-4 shadow-sm sm:p-5">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="break-words text-xl font-bold text-[#24173D] sm:text-2xl">{selectedPlan.name || "Séjour sans nom"}</h2>
-                <Badge tone={selectedIsValidated ? "success" : "neutral"}>{selectedIsValidated ? "Validé" : "Idée"}</Badge>
-              </div>
-              <p className="mt-1 text-sm text-[#6b5c7b]">{selectedIsValidated ? "Figure dans le calendrier des séjours validés." : "Valide le plan quand il est prêt : il passera à l’étape « Validé »."}</p>
+        selectedIsValidated && !editingPlan ? (
+          <ProductionStaySummary
+            plan={selectedPlan}
+            stay={linkedStay}
+            catalogSessions={linkedStay ? catalog.sessions.filter((session) => session.sejourId === linkedStay.id) : []}
+            breakEvenChildren={breakEvenChildren}
+            onEdit={() => setEditingPlan(true)}
+            publishSection={renderPublishSection()}
+          />
+        ) : (
+        <fieldset disabled={savingPlan} className="production-main psheet min-w-0">
+          <div className="psheet-bar">
+            <div className="psheet-bar-head">
+              <Badge tone={selectedIsValidated ? "info" : "neutral"}>{selectedIsValidated ? "Validé" : "Idée"}</Badge>
+              <strong className="psheet-bar-name">{selectedPlan.name || "Nouveau séjour"}</strong>
+              {planDirty ? <span className="psheet-dirty">Non enregistré</span> : <span className="psheet-saved">Enregistré</span>}
             </div>
-            <button type="button" className={"dash-btn " + (selectedIsValidated ? "dash-btn-secondary" : "dash-btn-primary")} onClick={togglePlanningStatus}>
-              {selectedIsValidated ? "Repasser en idée" : "Valider le séjour"}
-            </button>
+            <dl className="psheet-kpis">
+              <div><dt>Recettes</dt><dd>{currency(planTotals.revenue)}</dd></div>
+              <div><dt>Dépenses</dt><dd>{currency(planTotals.expenses)}</dd></div>
+              <div>
+                <dt>Marge</dt>
+                <dd className={planTotals.margin < 0 ? "is-negative" : "is-positive"}>
+                  {currency(planTotals.margin)} <small>{planTotals.revenue > 0 ? ((planTotals.margin / planTotals.revenue) * 100).toFixed(1) + " %" : ""}</small>
+                </dd>
+              </div>
+              <div><dt>Rentable dès</dt><dd>{breakEvenChildren != null ? breakEvenChildren + " enfants" : "—"}</dd></div>
+            </dl>
+            <div className="psheet-bar-actions">
+              <button type="button" className="dash-btn dash-btn-primary" disabled={!planDirty || savingPlan} onClick={() => saveProduction()}>Enregistrer</button>
+              {selectedIsValidated ? (
+                <button type="button" className="dash-btn" onClick={async () => { if (planDirty) await saveProduction(); setEditingPlan(false); }}>
+                  {planDirty ? "Enregistrer et voir la fiche" : "Voir la fiche"}
+                </button>
+              ) : (
+                <button type="button" className="dash-btn" onClick={togglePlanningStatus}>Valider le séjour</button>
+              )}
+            </div>
           </div>
 
-          <nav className="production-tabs" aria-label="Sections production">
-            {visibleTabs.map((tab) => (
-              <button
-                type="button"
-                key={tab.key}
-                className={activeTab === tab.key ? "is-active" : ""}
-                onClick={() => setActiveTab(tab.key)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
-
-          <section className="dash-metrics-grid production-kpis">
-            <article className="dash-card dash-card-green">
-              <div className="dash-card-icon dash-card-icon-green"><IconCoins /></div>
-              <p>Recettes séjour</p>
-              <strong>{currency(computed.revenue)}</strong>
-              <span className="production-kpi-sub">hors transport</span>
-            </article>
-            <article className={`dash-card production-margin-card ${computed.margin >= 0 ? "is-positive" : "is-negative"}`}>
-              <div className="dash-card-icon"><IconTrend up={computed.margin >= 0} /></div>
-              <p>Marge séjour</p>
-              <strong>{currency(computed.margin)}</strong>
-              <span className="production-kpi-sub">{computed.marginRate.toFixed(1)} % de marge</span>
-            </article>
-            <article className="dash-card dash-card-pink">
-              <div className="dash-card-icon dash-card-icon-pink"><IconTarget /></div>
-              <p>Prix conseillé (marge 12 %)</p>
-              <strong>{currency(recommendedPrice)}</strong>
-              <span className="production-kpi-sub">Équilibre : {currency(computed.breakEvenPrice)}</span>
-            </article>
-          </section>
-
-          <section className="production-scenarios" aria-labelledby="production-scenarios-title">
-            <div className="production-breakeven-big">
-              <span id="production-scenarios-title">Rentable à partir de</span>
-              <strong>{breakEvenChildren != null ? breakEvenChildren + " enfants" : "plus de 200 enfants"}</strong>
-              <small>{amount(selectedPlan.maxChildren) > 0 ? "sur " + amount(selectedPlan.maxChildren) + " places" : "capacité à renseigner"}</small>
-            </div>
-            {scenarios.map(({ key, label, rate, computed: scenario }) => (
-              <article key={key} className={`production-scenario ${scenario.margin >= 0 ? "is-positive" : "is-negative"}`}>
-                <header><span>{label}</span><small>{Math.round(rate * 100)} % · {scenario.childCount} enfants</small></header>
-                <strong>{currency(scenario.margin)}</strong>
-                <dl>
-                  <dt>Recettes</dt><dd>{currency(scenario.revenue)}</dd>
-                  <dt>Dépenses</dt><dd>{currency(scenario.totalExpenses)}</dd>
-                  <dt>Équipe</dt><dd>{amount(selectedPlan.directorCount)} dir. + {scenario.animatorCount} anim{scenario.animatorCount > 1 ? "s" : ""}</dd>
-                </dl>
-              </article>
-            ))}
-          </section>
-
-          <section className={activeTab === "assumptions" ? "production-card" : "production-card production-tab-hidden"}>
-            <div className="production-card-head">
-              <div>
-                <h3>Séjour & RH</h3>
-                <p>Identité, semaines, capacité et RH de la simulation.</p>
-              </div>
-              <div className="accounting-actions">
-                <button type="button" className="dash-btn dash-btn-secondary" onClick={duplicatePlan}>Dupliquer</button>
-                <button type="button" className="dash-btn dash-btn-secondary" onClick={() => deletePlanById(selectedPlan.id)}>Supprimer</button>
+          <section className="psheet-section">
+            <h3>Séjour</h3>
+            <div className="psheet-kv">
+              <label><span>Nom</span><input className="psheet-input" value={selectedPlan.name || ""} placeholder="ex : Colo Surf Camp" onChange={(event) => updatePlan({ name: event.target.value })} /></label>
+              <label><span>Lieu</span><input className="psheet-input" value={selectedPlan.location || ""} placeholder="ex : Dax, Landes" onChange={(event) => updatePlan({ location: event.target.value })} /></label>
+              <label>
+                <span>Type</span>
+                <select className="psheet-input" value={productionStayType(selectedPlan)} onChange={(event) => updatePlan({ stayType: event.target.value })}>
+                  <option value="">À préciser</option>
+                  {PRODUCTION_STAY_TYPES.map((type) => <option key={type.key} value={type.key}>{type.label}</option>)}
+                </select>
+              </label>
+              <label><span>Code</span><input className="psheet-input" value={selectedPlan.stayCode || ""} placeholder="ex : ABC" onChange={(event) => updatePlan({ stayCode: event.target.value })} /></label>
+              <label><span>Places max / session</span>{numberCell(selectedPlan.maxChildren, (value) => updatePlan({ maxChildren: amount(value) }), { min: 0, step: 1, placeholder: "35" })}</label>
+              <label>
+                <span>Repas</span>
+                <select className="psheet-input" value={selectedPlan.mealPlan || "full"} onChange={(event) => setMealPlan(event.target.value)}>
+                  <option value="full">Pension complète</option>
+                  <option value="autogestion">Auto-gestion</option>
+                </select>
+              </label>
+              <label>
+                <span>Couleur calendrier</span>
+                <input type="color" className="psheet-color" value={selectedPlan.color || categoryColor(selectedPlan.name || selectedPlan.id)} onChange={(event) => updatePlan({ color: event.target.value })} />
+              </label>
+              <div className="psheet-kv-cell">
+                <span>Âges</span>
+                <div className="psheet-ages">
+                  {AGE_GROUP_OPTIONS.map((age) => (
+                    <button type="button" key={age} aria-pressed={(selectedPlan.ageGroups || []).includes(age)} onClick={() => toggleAgeGroup(age)}>{age}</button>
+                  ))}
+                </div>
               </div>
             </div>
-
-            {renderIdentitySection()}
-
-            <div className="production-subsection-head">
-              <h4>Capacité</h4>
-            </div>
-            {renderCapacitySection()}
-
-            <div className="production-subsection-head">
-              <h4>Semaines du séjour</h4>
-              <span className="production-session-summary">
-                Ouverture {openDate || "-"} · Clôture {closeDate || "-"}
-              </span>
-            </div>
-            {renderWeeksSection()}
-
-            <div className="production-subsection-head">
-              <h4>Restauration</h4>
-            </div>
-            {renderMealPlanSection()}
-
-            {renderRhSection()}
           </section>
 
-          <section className={activeTab === "food" ? "production-card" : "production-card production-tab-hidden"}>
-            <div className="production-card-head">
-              <div>
-                <h3>Nourriture (auto-gestion)</h3>
-                <p>Budget nourriture calculé automatiquement et ajouté à la synthèse et à la marge.</p>
-              </div>
+          <section className="psheet-section">
+            <div className="psheet-section-head">
+              <h3>Sessions <small>{selectedPlan.days || 0} jours · la fin de S1 fixe la durée des autres</small></h3>
+              <button type="button" className="dash-btn dash-btn-secondary" onClick={addSession}>+ Session</button>
             </div>
-            {renderFoodSection()}
-          </section>
-
-          <section className={activeTab === "expenses" ? "production-card" : "production-card production-tab-hidden"}>
-            <div className="production-card-head">
-              <div>
-                <h3>Tableau des dépenses</h3>
-                <p>Tous les coûts du séjour au même endroit : hébergement, postes éditables, nourriture et RH calculés automatiquement.</p>
-              </div>
-            </div>
-            {renderExpensesSection()}
-          </section>
-
-          <section className={activeTab === "summary" ? "production-card" : "production-card production-tab-hidden"}>
-            <div className="production-card-head">
-              <div>
-                <h3>Synthèse par catégorie</h3>
-                <p>Lecture rapide pour voir ce qui pèse vraiment dans la marge du séjour. Se met à jour automatiquement selon le RH, les quotas, la nourriture et les dépenses.</p>
-              </div>
-              <strong>{currency(computed.totalExpenses)}</strong>
-            </div>
-            <div className="production-bar-chart">
-              {computed.categories.map((category) => {
-                const percent = computed.totalExpenses > 0 ? (amount(category.total) / computed.totalExpenses) * 100 : 0;
-                const color = categoryColor(category.label);
-                return (
-                  <div className="production-bar-row" key={category.label}>
-                    <span className="production-bar-label">{category.label}</span>
-                    <div className="production-bar-track">
-                      <div className="production-bar-fill" style={{ width: `${Math.min(percent, 100)}%`, background: color }} />
-                    </div>
-                    <span className="production-bar-value">{currency(category.total)}</span>
-                    <span className="production-bar-percent">{percent.toFixed(1)} %</span>
-                  </div>
-                );
-              })}
-            </div>
-            <label className="production-notes">
-              <span>Notes de production</span>
-              <textarea value={selectedPlan.notes || ""} onChange={(event) => updatePlan({ notes: event.target.value })} />
-            </label>
-          </section>
-
-          <section className={activeTab === "profitability" ? "production-card" : "production-card production-tab-hidden"}>
-            <div className="production-card-head">
-              <div>
-                <h3>Rentabilité & prix de vente</h3>
-                <p>Fixe le prix ici. Trois repères de marge, puis le seuil de rentabilité et un tableau précis par effectif — tout se recalcule automatiquement selon le RH, les quotas, la nourriture et le nombre de jours.</p>
-              </div>
-            </div>
-            {renderPricingSection()}
-            <div className="production-form-grid production-form-grid-3">
-              <label><span>De (enfants)</span><input type="number" step="1" min="0" value={sensitivityStart} onChange={(event) => setSensitivityRange((previous) => ({ ...previous, start: amount(event.target.value) }))} /></label>
-              <label><span>À (enfants)</span><input type="number" step="1" min="0" value={sensitivityEnd} onChange={(event) => setSensitivityRange((previous) => ({ ...previous, end: amount(event.target.value) }))} /></label>
-              <label><span>Pas</span><input type="number" step="1" min="1" value={sensitivityStep} onChange={(event) => setSensitivityRange((previous) => ({ ...previous, step: amount(event.target.value) }))} /></label>
-            </div>
-            <div className="production-rh-detail-grid">
-              <table className="production-mini-table">
+            <div className="psheet-scroll">
+              <table className="psheet-table">
                 <thead>
-                  <tr><th>Enfants</th><th>Recettes</th><th>Dépenses (dont RH)</th><th>Marge</th><th>Taux</th></tr>
+                  <tr>
+                    <th scope="col">Session</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col" className="is-num">Enfants</th>
+                    <th scope="col" className="is-num">Recettes</th><th scope="col" className="is-num">Dépenses</th><th scope="col" className="is-num">Marge</th><th scope="col"><span className="sr-only">Retirer</span></th>
+                  </tr>
                 </thead>
                 <tbody>
-                  {sensitivityRows.map((row) => {
-                    const isCurrent = row.childCount === amount(selectedPlan.childCount);
-                    const isBreakEven = breakEvenChildren != null && row.childCount === breakEvenChildren;
+                  {sessions.map((session, index) => {
+                    const result = sessionResults[index];
                     return (
-                      <tr key={row.childCount} className={isCurrent || isBreakEven ? "total" : ""}>
+                      <tr key={index}>
+                        <th scope="row">S{index + 1}</th>
+                        <td><input type="date" className="psheet-input" aria-label={`Début S${index + 1}`} value={session.startDate || ""} onChange={(event) => updateSession(index, { startDate: event.target.value })} /></td>
                         <td>
-                          {row.childCount}
-                          {isCurrent && " (actuel)"}
-                          {isBreakEven && " (seuil)"}
+                          {index === 0
+                            ? <input type="date" className="psheet-input" aria-label="Fin S1" min={session.startDate || undefined} value={session.endDate || ""} onChange={(event) => updateSession(index, { endDate: event.target.value })} />
+                            : <span className="psheet-computed">{session.endDate ? formatFr(session.endDate) : "—"}</span>}
                         </td>
-                        <td>{currency(row.revenue)}</td>
-                        <td>{currency(row.totalExpenses)}</td>
-                        <td className={row.margin >= 0 ? "production-margin-positive" : "production-margin-negative"}>{currency(row.margin)}</td>
-                        <td>{row.marginRate.toFixed(1)} %</td>
+                        <td>{numberCell(sessionChildCount(selectedPlan, session), (value) => setSessionChildCount(index, value), { min: 0, step: 1, "aria-label": `Enfants S${index + 1}` })}</td>
+                        <td className="is-num psheet-computed">{currency(result.revenue)}</td>
+                        <td className="is-num psheet-computed">{currency(result.totalExpenses)}</td>
+                        <td className={"is-num psheet-computed " + (result.margin < 0 ? "is-negative" : "is-positive")}>{currency(result.margin)}</td>
+                        <td><button type="button" className="psheet-remove" onClick={() => removeSession(index)} disabled={sessions.length <= 1} aria-label={`Retirer S${index + 1}`}>×</button></td>
                       </tr>
                     );
                   })}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row" colSpan="3">Total</th>
+                    <td className="is-num">{planTotals.children}</td>
+                    <td className="is-num">{currency(planTotals.revenue)}</td>
+                    <td className="is-num">{currency(planTotals.expenses)}</td>
+                    <td className={"is-num " + (planTotals.margin < 0 ? "is-negative" : "is-positive")}>{currency(planTotals.margin)}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+
+          <section className="psheet-section">
+            <h3>Prix</h3>
+            <div className="psheet-kv">
+              <label><span>Prix / enfant hors transport</span>{numberCell(selectedPlan.pricePerChild, (value) => updatePlan({ pricePerChild: amount(value) }), { min: 0, step: 0.01, placeholder: "250" })}</label>
+              <label><span>Prix affiché sur le site</span>{numberCell(selectedPlan.catalogPricePerChild, (value) => updatePlan({ catalogPricePerChild: amount(value) }), { min: 0, step: 0.01, placeholder: String(selectedPlan.pricePerChild || "") })}</label>
+              <label><span>Autres recettes (subventions…)</span>{numberCell(selectedPlan.extraRevenue, (value) => updatePlan({ extraRevenue: amount(value) }), { min: 0, step: 0.01, placeholder: "0" })}</label>
+              <div className="psheet-kv-cell"><span>Prix d’équilibre (S1)</span><strong className="psheet-computed">{currency(computed.breakEvenPrice)}</strong></div>
+            </div>
+            <div className="psheet-tiers">
+              <span>Prix pour une marge de</span>
+              {PRICE_TIERS.map((tier) => {
+                const price = priceForMargin(computed, tier.rate);
+                return (
+                  <button type="button" key={tier.key} aria-pressed={Math.abs(price - amount(selectedPlan.pricePerChild)) < 0.01} onClick={() => updatePlan({ pricePerChild: price })}>
+                    {(tier.rate * 100).toFixed(0)} % · {currency(price)}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="psheet-section">
+            <h3>Équipe <small>base S1 · {amount(selectedPlan.childCount)} enfants · {selectedPlan.days || 0} jours</small></h3>
+            <div className="psheet-scroll">
+              <table className="psheet-table">
+                <thead>
+                  <tr><th scope="col">Poste</th><th scope="col" className="is-num">Nombre</th><th scope="col" className="is-num">Net / jour</th><th scope="col" className="is-num">Coût chargé</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Direction</th>
+                    <td>{numberCell(selectedPlan.directorCount, (value) => updatePlan({ directorCount: amount(value) }), { min: 0, step: 1, keepZero: true, "aria-label": "Nombre de directeurs" })}</td>
+                    <td>{numberCell(selectedPlan.directorNetDay, (value) => updatePlan({ directorNetDay: amount(value) }), { min: 0, step: 0.01, "aria-label": "Salaire net par jour de la direction" })}</td>
+                    <td className="is-num psheet-computed">{currency(simulatedDirectorNet * amount(selectedPlan.staffCostMultiplier || 1))}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      <select className="psheet-input psheet-inline-select" aria-label="Calcul du nombre d’animateurs" value={selectedPlan.animatorStaffingMode === "ratio" ? "ratio" : "manual"}
+                        onChange={(event) => updatePlan({ animatorStaffingMode: event.target.value })}>
+                        <option value="manual">Animation (nombre)</option>
+                        <option value="ratio">Animation (1 pour N enfants)</option>
+                      </select>
+                    </th>
+                    <td>
+                      {selectedPlan.animatorStaffingMode === "ratio" ? (
+                        <div className="psheet-ratio">
+                          {numberCell(selectedPlan.animatorRatio ?? 8, (value) => updatePlan({ animatorRatio: amount(value) }), { min: 1, step: 1, "aria-label": "Enfants par animateur" })}
+                          <small>= {computed.animatorCount}</small>
+                        </div>
+                      ) : numberCell(selectedPlan.animatorCount, (value) => updatePlan({ animatorCount: amount(value) }), { min: 0, step: 1, keepZero: true, "aria-label": "Nombre d’animateurs" })}
+                    </td>
+                    <td>{numberCell(selectedPlan.animatorNetDay, (value) => updatePlan({ animatorNetDay: amount(value) }), { min: 0, step: 0.01, "aria-label": "Salaire net par jour de l’animation" })}</td>
+                    <td className="is-num psheet-computed">{currency(simulatedAnimatorNet * amount(selectedPlan.staffCostMultiplier || 1))}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Coefficient charges</th>
+                    <td>{numberCell(selectedPlan.staffCostMultiplier ?? 1.35, (value) => updatePlan({ staffCostMultiplier: amount(value) }), { min: 1, step: 0.01, "aria-label": "Coefficient de charges" })}</td>
+                    <td className="psheet-hint">1,35 = net + 35 %</td>
+                    <td className="is-num"><strong>{currency(computed.simulatedStaffCost)}</strong></td>
+                  </tr>
                 </tbody>
               </table>
             </div>
           </section>
 
-          <section className={activeTab === "publish" ? "production-card" : "production-card production-tab-hidden"}>
-            <div className="production-card-head">
-              <div>
-                <h3>Fiche séjour et publication</h3>
-                <p>{linkedStay
-                  ? "Fiche liée · " + ({ online: "En ligne", offline: "Hors ligne", archived: "Archivée", draft: "Brouillon" })[linkedVisibility]
-                    + (inOperations ? " · En préparation opérationnelle" : "")
-                  : "Créez une fiche brouillon pour préparer les textes et les photos, puis choisissez quand la mettre en ligne."}</p>
-              </div>
+          <section className="psheet-section">
+            <div className="psheet-section-head">
+              <h3>Dépenses <small>base S1 · {amount(selectedPlan.childCount)} enfants</small></h3>
               <div className="accounting-actions">
-                {!catalog.loading && linkedVisibility !== "archived" && (
-                  <button type="button" className="dash-btn dash-btn-secondary" disabled={creatingStay} onClick={() => setLifecycle({
-                    action: "operations", name: selectedPlan.name, stay: linkedStay,
-                    dates: linkedVisibility === "online" ? linkedStay.dates : sessions,
-                  })}>{inOperations ? "Retirer de l’espace opérationnel" : "Activer la préparation"}</button>
-                )}
-                {linkedStay && linkedVisibility !== "archived" && (
-                  <button type="button" className="dash-btn dash-btn-danger" onClick={() => setLifecycle({
-                    action: "archive", name: selectedPlan.name, planId: selectedPlan.id, stayId: linkedStayId,
-                    linked: true, canRemoveProduction: true,
-                  })}>Archiver le séjour</button>
-                )}
-                <button type="button" className="dash-btn dash-btn-secondary" onClick={saveStayDraft} disabled={creatingStay}>
-                  {creatingStay ? "Enregistrement…" : linkedStayId ? "Synchroniser la fiche" : "Créer une fiche brouillon"}
-                </button>
-                <button type="button" className="dash-btn" disabled={creatingStay} onClick={() => setLifecycle({
-                  action: "publish", name: selectedPlan.name, stay: linkedStay, dates: sessions, linked: true, canRemoveProduction: true,
-                })}>{linkedVisibility === "online" ? "Options de mise en ligne" : "Mettre en ligne"}</button>
+                <button type="button" className="dash-btn dash-btn-secondary" onClick={addDefaultExpenses}>+ Modèle EVCC</button>
+                <button type="button" className="dash-btn dash-btn-secondary" onClick={addExpense}>+ Ligne</button>
               </div>
             </div>
-            <div className="production-publish-grid">
-              <div>
-                <span>Nom</span>
-                <strong>{selectedPlan.name || "Nouveau séjour"}</strong>
-              </div>
-              <div>
-                <span>Lieu</span>
-                <strong>{selectedPlan.location || "-"}</strong>
-              </div>
-              <div>
-                <span>Semaines</span>
-                <strong>{openDate ? sessions.filter(isDatedStaySession).length + " · " + openDate + " → " + closeDate : "Dates à définir"}</strong>
-              </div>
-              <div>
-                <span>Prix à publier</span>
-                <strong>{currency(publicPriceFor(selectedPlan))}</strong>
-              </div>
-              <div>
-                <span>Prix d'équilibre</span>
-                <strong>{currency(computed.breakEvenPrice)}</strong>
-              </div>
-              <div>
-                <span>Marge actuelle</span>
-                <strong className={computed.margin >= 0 ? "finance-paid" : "finance-due"}>{currency(computed.margin)} · {targetMarginRate.toFixed(1)} %</strong>
-              </div>
+            <div className="psheet-scroll">
+              <table className="psheet-table psheet-expenses">
+                <thead>
+                  <tr>
+                    <th scope="col">Intitulé</th><th scope="col">Catégorie</th><th scope="col">Unité</th><th scope="col" className="is-num">Qté</th>
+                    <th scope="col" className="is-num">Prix unit.</th><th scope="col">Calcul</th><th scope="col" className="is-num">Total</th><th scope="col"><span className="sr-only">Retirer</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {computed.expenseRows.map((line, index) => (
+                    <tr key={index}>
+                      <td><input className="psheet-input" aria-label="Intitulé" value={line.label || ""} placeholder="Hébergement, activité…" onChange={(event) => updateExpense(index, { label: event.target.value })} /></td>
+                      <td>
+                        <div className="psheet-category">
+                          <span style={{ background: categoryColor(line.category) }} aria-hidden="true" />
+                          <input className="psheet-input" aria-label="Catégorie" value={line.category || ""} placeholder="Catégorie" onChange={(event) => updateExpense(index, { category: event.target.value })} />
+                        </div>
+                      </td>
+                      <td>
+                        <select className="psheet-input" aria-label="Unité" value={line.unit || "fixed"} onChange={(event) => updateExpense(index, { unit: event.target.value })}>
+                          {PRODUCTION_UNITS.map((unit) => <option key={unit.key} value={unit.key}>{unit.label}</option>)}
+                        </select>
+                      </td>
+                      <td>{numberCell(line.quantity ?? 1, (value) => updateExpense(index, { quantity: amount(value) }), { step: 0.01, keepZero: true, "aria-label": "Quantité" })}</td>
+                      <td>{numberCell(line.unitAmount ?? 0, (value) => updateExpense(index, { unitAmount: amount(value) }), { step: 0.01, keepZero: true, "aria-label": "Prix unitaire" })}</td>
+                      <td className="psheet-hint">{line.formula}</td>
+                      <td className="is-num"><strong>{currency(line.total)}</strong></td>
+                      <td><button type="button" className="psheet-remove" onClick={() => removeExpense(index)} aria-label={`Retirer ${line.label || "la ligne"}`}>×</button></td>
+                    </tr>
+                  ))}
+                  <tr className="is-calculated">
+                    <td><strong>Salaires et charges</strong></td>
+                    <td>RH</td>
+                    <td colSpan="3" className="psheet-hint">calculé depuis l’équipe</td>
+                    <td className="psheet-hint">{computed.calculatedExpenseRows[0].formula}</td>
+                    <td className="is-num"><strong>{currency(computed.rhCost)}</strong></td>
+                    <td />
+                  </tr>
+                  <tr className="is-calculated">
+                    <td><strong>Nourriture</strong></td>
+                    <td>Nourriture</td>
+                    {selectedPlan.mealPlan === "autogestion" ? (
+                      <>
+                        <td className="psheet-hint">repas / jour · € / repas</td>
+                        <td>{numberCell(selectedPlan.mealsPerDay ?? 3, (value) => updatePlan({ mealsPerDay: amount(value) }), { min: 0, step: 1, "aria-label": "Repas par jour" })}</td>
+                        <td>{numberCell(selectedPlan.mealCostPerPerson, (value) => updatePlan({ mealCostPerPerson: amount(value) }), { min: 0, step: 0.01, "aria-label": "Coût par repas et par personne" })}</td>
+                      </>
+                    ) : <td colSpan="3" className="psheet-hint">pension complète, incluse dans l’hébergement</td>}
+                    <td className="psheet-hint">{selectedPlan.mealPlan === "autogestion" ? computed.calculatedExpenseRows[1].formula : ""}</td>
+                    <td className="is-num"><strong>{currency(computed.foodCost)}</strong></td>
+                    <td />
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr><th scope="row" colSpan="6">Total des dépenses (S1)</th><td className="is-num">{currency(computed.totalExpenses)}</td><td /></tr>
+                </tfoot>
+              </table>
             </div>
-            <p className="production-field-hint">La synchronisation reprend les dates et le prix du plan sur la fiche liée. La préparation opérationnelle peut commencer avant l’ouverture des ventes.</p>
           </section>
+
+          <section className="psheet-section">
+            <h3>Remplissage</h3>
+            <div className="psheet-scroll">
+              <table className="psheet-table">
+                <thead>
+                  <tr><th scope="col">Scénario (S1)</th><th scope="col" className="is-num">Enfants</th><th scope="col" className="is-num">Équipe</th><th scope="col" className="is-num">Recettes</th><th scope="col" className="is-num">Dépenses</th><th scope="col" className="is-num">Marge</th></tr>
+                </thead>
+                <tbody>
+                  {scenarios.map(({ key, label, rate, computed: scenario }) => (
+                    <tr key={key}>
+                      <th scope="row">{label} <small className="psheet-hint">{Math.round(rate * 100)} % des places</small></th>
+                      <td className="is-num">{scenario.childCount}</td>
+                      <td className="is-num">{amount(selectedPlan.directorCount)} + {scenario.animatorCount}</td>
+                      <td className="is-num">{currency(scenario.revenue)}</td>
+                      <td className="is-num">{currency(scenario.totalExpenses)}</td>
+                      <td className={"is-num " + (scenario.margin < 0 ? "is-negative" : "is-positive")}>{currency(scenario.margin)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="psheet-hint">
+              Rentable à partir de <strong>{breakEvenChildren != null ? breakEvenChildren + " enfants" : "plus de 200 enfants"}</strong> par session
+              {amount(selectedPlan.maxChildren) > 0 ? " sur " + amount(selectedPlan.maxChildren) + " places." : " · places max à renseigner."}
+            </p>
+          </section>
+
+          <section className="psheet-section">
+            <h3>Notes</h3>
+            <textarea className="psheet-input psheet-notes" aria-label="Notes de production" value={selectedPlan.notes || ""} placeholder="Contacts, options, points à vérifier…" onChange={(event) => updatePlan({ notes: event.target.value })} />
+          </section>
+
+          {renderPublishSection()}
+
+          <div className="psheet-footer">
+            <button type="button" className="dash-btn dash-btn-secondary" onClick={duplicatePlan}>Dupliquer</button>
+            {selectedIsValidated && <button type="button" className="dash-btn dash-btn-secondary" onClick={togglePlanningStatus}>Repasser en idée</button>}
+            <button type="button" className="dash-btn dash-btn-danger" onClick={() => deletePlanById(selectedPlan.id)}>Supprimer</button>
+          </div>
         </fieldset>
+        )
       )}
     </div>
   );
