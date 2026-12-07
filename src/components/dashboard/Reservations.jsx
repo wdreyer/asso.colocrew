@@ -2931,17 +2931,60 @@ function MoneyCell({ value, estimate, strong }) {
   );
 }
 
-// Deux lectures des mêmes dossiers : l'argent (production, admin) ou les familles (direction, équipe), sans aucun montant.
+// Deux lectures des mêmes dossiers : l'argent par réservation (production, admin), ou les enfants,
+// une ligne chacun et sans aucun montant (direction, équipe).
 const TABLE_VIEWS = {
   finance: { label: "Vue finances", columns: ["numeroDeReservation", "nom", "sessionLabel", "stayPrice", "transportPrice", "finalPrice", "aids", "familyShare", "alreadyPaid", "remainingValue", "status"] },
-  families: { label: "Vue familles", columns: ["numeroDeReservation", "nom", "email", "sessionLabel", "departureCity", "dateMs", "status"] },
+  families: { label: "Vue enfants", perChild: true, columns: ["childLastName", "childFirstName", "childAge", "sessionLabel", "departureCity", "legalGuardian", "numeroDeReservation", "status"] },
 };
+
+/** "2014-03-09" (formulaire) ou "09/03/2014" (saisie libre) → Date, sinon null. */
+function parseBirthDate(value) {
+  const text = String(value || "").trim();
+  let match = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  match = text.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (match) return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
+  return null;
+}
+
+/** Âge en années pleines au `reference` (début du séjour), ou null si la date de naissance manque. */
+function ageAt(birthDate, reference) {
+  const birth = parseBirthDate(birthDate);
+  if (!birth) return null;
+  const on = parseBirthDate(reference) || new Date();
+  let age = on.getFullYear() - birth.getFullYear();
+  if (on.getMonth() < birth.getMonth() || (on.getMonth() === birth.getMonth() && on.getDate() < birth.getDate())) age -= 1;
+  return age >= 0 && age < 30 ? age : null;
+}
+
+/** Une ligne par enfant du dossier ; `reservation` garde le dossier complet pour l'ouvrir au clic. */
+function childRowsOf(item) {
+  const raw = item.raw || {};
+  const children = item.children?.length ? item.children : [raw.child || raw.participant || {}];
+  return children.map((child, index) => {
+    const lastName = child.lastName || child.nom || "";
+    const firstName = child.firstName || child.prenom || (lastName ? "" : child.name || (item.childName !== "—" ? item.childName : ""));
+    const birthDate = child.birthDate || child.dateNaissance || "";
+    return {
+      ...item,
+      id: `${item.id}#${index}`,
+      reservation: item,
+      childLastName: lastName,
+      childFirstName: firstName,
+      childBirthDate: birthDate,
+      childAge: ageAt(birthDate, item.sessionStartDate || item.sejourStartDate),
+    };
+  });
+}
 const TABLE_VIEW_STORAGE_KEY = "colocrew.reservations.tableView";
 
 function MoneyTotals({ rows }) {
   const totals = useMemo(() => {
-    const sum = { stay: 0, transport: 0, total: 0, aids: 0, family: 0, paid: 0, remaining: 0, estimates: 0 };
+    const sum = { stay: 0, transport: 0, total: 0, aids: 0, family: 0, paid: 0, remaining: 0, estimates: 0, notValidated: 0 };
     rows.forEach((row) => {
+      // Une demande ne compte dans le chiffre d'affaires qu'une fois validée.
+      if (row.status !== "validated") { sum.notValidated += 1; return; }
       const money = moneyOf(row);
       if (!money.priced) { sum.estimates += 1; return; }
       sum.stay += money.stay; sum.transport += money.transport; sum.total += money.total;
@@ -2954,12 +2997,17 @@ function MoneyTotals({ rows }) {
     ["Aides", totals.aids], ["Familles", totals.family], ["Payé", totals.paid], ["Reste à payer", totals.remaining],
   ];
   return (
-    <div className="res-money-totals" aria-label="Totaux des dossiers affichés">
+    <div className="res-money-totals" aria-label="Totaux des dossiers validés affichés">
       {items.map(([label, value]) => (
         <div key={label} className="res-money-total"><span>{label}</span><strong>{fmtCur(Math.round(value * 100) / 100)}</strong></div>
       ))}
-      {totals.estimates > 0 && (
-        <p className="res-money-totals-note">{totals.estimates} dossier{totals.estimates > 1 ? "s" : ""} sans devis non compté{totals.estimates > 1 ? "s" : ""}.</p>
+      {(totals.estimates > 0 || totals.notValidated > 0) && (
+        <p className="res-money-totals-note">
+          {[
+            totals.notValidated > 0 && `${totals.notValidated} dossier${totals.notValidated > 1 ? "s" : ""} non validé${totals.notValidated > 1 ? "s" : ""}`,
+            totals.estimates > 0 && `${totals.estimates} dossier${totals.estimates > 1 ? "s" : ""} validé${totals.estimates > 1 ? "s" : ""} sans devis`,
+          ].filter(Boolean).join(" et ")} : non compté{totals.notValidated + totals.estimates > 1 ? "s" : ""}.
+        </p>
       )}
     </div>
   );
@@ -2983,6 +3031,7 @@ function withSession(item, sessions, byId) {
     week: session?.week || item.week || "",
     sessionLabel: session ? sessionOptionLabel(session) : "",
     sessionDates: session ? formatDateRange(session.startDate, session.endDate) : formatDateRange(item.sejourStartDate, item.sejourEndDate),
+    sessionStartDate: session?.startDate || item.sejourStartDate || "",
     inCatalog: Boolean(session),
   };
 }
@@ -3005,8 +3054,7 @@ function SessionsOverview({ rows, orphan, onOpen, onCreate }) {
               <th>Validés / capacité</th>
               <th>Demandes</th>
               <th>Liste d'attente</th>
-              <th>CA estimé</th>
-              <th>CA validé</th>
+              <th title="Réservations validées seulement">CA validé</th>
               <th>Encaissé</th>
               <th aria-label="Actions" />
             </tr>
@@ -3037,7 +3085,6 @@ function SessionsOverview({ rows, orphan, onOpen, onCreate }) {
                 </td>
                 <td>{occupancy.pending || "—"}</td>
                 <td>{occupancy.waitlist || "—"}</td>
-                <td>{occupancy.revenueEstimated ? fmtCur(Math.round(occupancy.revenueEstimated)) : "—"}</td>
                 <td>{occupancy.revenueValidated ? fmtCur(Math.round(occupancy.revenueValidated)) : "—"}</td>
                 <td>{occupancy.collected ? fmtCur(Math.round(occupancy.collected)) : "—"}</td>
                 <td className="res27-session-actions">
@@ -3059,7 +3106,6 @@ function SessionsOverview({ rows, orphan, onOpen, onCreate }) {
                 <td>{orphan.validated}</td>
                 <td>{orphan.pending || "—"}</td>
                 <td>{orphan.waitlist || "—"}</td>
-                <td>{orphan.revenueEstimated ? fmtCur(Math.round(orphan.revenueEstimated)) : "—"}</td>
                 <td>{orphan.revenueValidated ? fmtCur(Math.round(orphan.revenueValidated)) : "—"}</td>
                 <td>{orphan.collected ? fmtCur(Math.round(orphan.collected)) : "—"}</td>
                 <td className="res27-session-actions">
@@ -3159,7 +3205,7 @@ export default function Reservations({ sessionScope } = {}) {
   const sessionRows = useMemo(() => catalog.sessions
     .filter((session) => filters.sejour === "all" || session.sejourId === filters.sejour)
     .map((session) => {
-      const entry = occupancy.get(session.id) || { validated: 0, pending: 0, waitlist: 0, files: 0, revenueEstimated: 0, revenueValidated: 0, collected: 0 };
+      const entry = occupancy.get(session.id) || { validated: 0, pending: 0, waitlist: 0, files: 0, revenueValidated: 0, collected: 0 };
       return { session, occupancy: entry, fill: sessionFillState(session.capacity, entry) };
     }), [catalog.sessions, occupancy, filters.sejour]);
 
@@ -3359,6 +3405,41 @@ export default function Reservations({ sessionScope } = {}) {
       ),
     },
     {
+      key: "childLastName",
+      label: "Nom",
+      sortValue: row => `${row.childLastName || "~"} ${row.childFirstName || ""}`.toLowerCase(),
+      render: row => <strong style={{ fontSize: 13 }}>{row.childLastName || "—"}</strong>,
+    },
+    {
+      key: "childFirstName",
+      label: "Prénom",
+      sortValue: row => (row.childFirstName || "~").toLowerCase(),
+      render: row => <span style={{ fontSize: 13 }}>{row.childFirstName || "—"}</span>,
+    },
+    {
+      key: "childAge",
+      label: "Âge",
+      sortValue: row => row.childAge ?? 99,
+      render: row => (
+        <div title="Âge au début du séjour">
+          <div style={{ fontWeight: 600, fontSize: 13 }}>{row.childAge !== null ? `${row.childAge} ans` : "—"}</div>
+          {row.childBirthDate && <div style={{ fontSize: 10.5, color: "var(--dash-muted)" }}>{fmtDate(row.childBirthDate) || row.childBirthDate}</div>}
+        </div>
+      ),
+    },
+    {
+      key: "legalGuardian",
+      label: "Responsable légal",
+      sortValue: row => row.nom || "",
+      render: row => (
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 600 }}>{row.nom}</div>
+          {row.phone && row.phone !== "—" && <div style={{ fontSize: 11, color: "var(--dash-muted)" }}>{row.phone}</div>}
+          {row.email && row.email !== "—" && <div style={{ fontSize: 11, color: "var(--dash-muted)" }}>{row.email}</div>}
+        </div>
+      ),
+    },
+    {
       key: "email",
       label: "Contact",
       sortValue: row => row.email || "",
@@ -3539,6 +3620,8 @@ export default function Reservations({ sessionScope } = {}) {
     cancelled: "Aucune réservation annulée.",
   };
   const filteredSession = catalog.byId.get(filters.session);
+  const perChild = !isFollowUpView && TABLE_VIEWS[tableView].perChild;
+  const tableRows = useMemo(() => (perChild ? viewItems.flatMap(childRowsOf) : viewItems), [perChild, viewItems]);
 
   // Rendue dans <body> : sinon la modale reste prise sous l'en-tête du site (z-index de la mise en page).
   const reservationModal = selectedItem && typeof document !== "undefined" && createPortal(
@@ -3720,11 +3803,11 @@ export default function Reservations({ sessionScope } = {}) {
                 columns={isFollowUpView
                   ? columns.filter((column) => FOLLOW_UP_COLUMNS.includes(column.key))
                   : TABLE_VIEWS[tableView].columns.map((key) => columns.find((column) => column.key === key)).filter(Boolean)}
-                data={viewItems}
-                searchableKeys={["nom","email","childName","sejourName","departureCity","returnCity","numeroDeReservation","week"]}
-                defaultSortKey={isFollowUpView ? "crmNextAction" : "numeroDeReservation"}
-                defaultSortDirection={isFollowUpView ? "asc" : "desc"}
-                onRowClick={setSelectedItem}
+                data={tableRows}
+                searchableKeys={["nom","email","childName","childFirstName","childLastName","sejourName","departureCity","returnCity","numeroDeReservation","week"]}
+                defaultSortKey={isFollowUpView ? "crmNextAction" : perChild ? "childLastName" : "numeroDeReservation"}
+                defaultSortDirection={isFollowUpView || perChild ? "asc" : "desc"}
+                onRowClick={(row) => setSelectedItem(row.reservation || row)}
                 emptyLabel={isFollowUpView && crmFilter !== "all" ? "Aucune demande pour ce filtre." : emptyLabels[view] || "Aucune réservation."}
                 toolsInline
               />

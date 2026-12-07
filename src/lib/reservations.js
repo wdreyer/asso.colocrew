@@ -121,7 +121,7 @@ function amount(value) {
   return Number.isFinite(number) ? number : 0;
 }
 
-/** Confirmed price, estimate and amount collected of one reservation (raw Firestore data). */
+/** Confirmed price and amount collected of one reservation (raw Firestore data). */
 export function reservationAmounts(raw) {
   const payment = raw?.payment || raw?.pricing || {};
   const validatedPrice = amount(
@@ -130,10 +130,8 @@ export function reservationAmounts(raw) {
     ?? payment.validatedPrice
     ?? (payment.priceStatus === "validated" ? payment.totalPrice : 0),
   );
-  const estimate = amount(payment.estimatedPriceMax ?? payment.basePriceMax ?? payment.basePrice ?? payment.estimatedPriceMin);
   return {
     validatedPrice,
-    estimate: validatedPrice || estimate,
     paid: amount(payment.alreadyPaid ?? raw?.finance?.paidAmount),
   };
 }
@@ -148,7 +146,6 @@ function emptyOccupancy(sessionId) {
     pending: 0,
     waitlist: 0,
     cancelled: 0,
-    revenueEstimated: 0,
     revenueValidated: 0,
     collected: 0,
   };
@@ -157,8 +154,7 @@ function emptyOccupancy(sessionId) {
 /**
  * Children per status, revenue and cash collected per session. `reservations` are raw Firestore
  * documents (with their `id`); pass the season's session catalog to attach older files by name.
- *   revenueValidated: confirmed prices of validated files
- *   revenueEstimated: validated files + estimates of pending ones
+ *   revenueValidated: confirmed prices of validated files (a request is not revenue until validated)
  *   collected:        amounts already paid, cancelled files excluded
  */
 export function computeSessionOccupancy(reservations, sessions) {
@@ -173,11 +169,7 @@ export function computeSessionOccupancy(reservations, sessions) {
     const amounts = reservationAmounts(raw);
     entry.files += 1;
     entry[status] += children;
-    if (status === "validated") {
-      entry.revenueValidated += amounts.validatedPrice;
-      entry.revenueEstimated += amounts.estimate;
-    }
-    if (status === "pending") entry.revenueEstimated += amounts.estimate;
+    if (status === "validated") entry.revenueValidated += amounts.validatedPrice;
     if (status !== "cancelled") entry.collected += amounts.paid;
   });
   return bySession;
