@@ -3122,18 +3122,18 @@ function SessionsOverview({ rows, orphan, onOpen, onCreate }) {
 
 /* ── Main export ────────────────────────────────────────────────────────── */
 
-export default function Reservations({ sessionScope } = {}) {
+export default function Reservations() {
   const [items, setItems]               = useState([]);
   const [convoys, setConvoys]           = useState([]);
-  const [view, setView]                 = useState(sessionScope ? "validated" : "pending");
-  const [selectedFilters, setFilters]           = useState({ sejour: "all", session: "all", transport: "all" });
+  const [view, setView]                 = useState("pending");
+  const [filters, setFilters]           = useState({ sejour: "all", session: "all", transport: "all" });
   const [selectedItem, setSelectedItem] = useState(null);
   const [loading, setLoading]           = useState(true);
   const [newSessionId, setNewSessionId] = useState(null); // null = modal closed
   const [pickedSeason, setPickedSeason] = useState("");
-  // Les réservations s'ouvrent sur l'argent ; la page d'une session, sur les familles. Le choix est mémorisé par écran.
-  const tableViewKey = TABLE_VIEW_STORAGE_KEY + (sessionScope ? ".session" : "");
-  const [tableView, setTableView] = useState(sessionScope ? "families" : "finance");
+  // Les réservations s'ouvrent sur l'argent ; le choix de vue est mémorisé.
+  const tableViewKey = TABLE_VIEW_STORAGE_KEY;
+  const [tableView, setTableView] = useState("finance");
   useEffect(() => {
     const stored = window.localStorage.getItem(tableViewKey);
     if (Object.hasOwn(TABLE_VIEWS, stored || "")) setTableView(stored);
@@ -3145,10 +3145,7 @@ export default function Reservations({ sessionScope } = {}) {
   const { showToast } = useToast();
   const { currentUser } = useAuth();
   const { activeSeason, archivedSeasons, seasons } = useSeasons();
-  const filters = useMemo(() => sessionScope
-    ? { ...selectedFilters, sejour: sessionScope.sejourId, session: sessionScope.id }
-    : selectedFilters, [selectedFilters, sessionScope]);
-  const season = sessionScope?.season || (pickedSeason && !archivedSeasons.has(pickedSeason) ? pickedSeason : activeSeason);
+  const season = (pickedSeason && !archivedSeasons.has(pickedSeason) ? pickedSeason : activeSeason);
   const catalog = useSessionCatalog(season);
 
   const load = async () => {
@@ -3367,13 +3364,12 @@ export default function Reservations({ sessionScope } = {}) {
   const seasonTotals = useMemo(() => {
     let revenueValidated = 0;
     let collected = 0;
-    occupancy.forEach((entry, sessionId) => {
-      if (sessionScope && sessionId !== sessionScope.id) return;
+    occupancy.forEach((entry) => {
       revenueValidated += entry.revenueValidated;
       collected += entry.collected;
     });
     return { revenueValidated, collected };
-  }, [occupancy, sessionScope]);
+  }, [occupancy]);
 
   const selectedSessionState = selectedItem ? fillFor(selectedItem) : null;
 
@@ -3647,22 +3643,18 @@ export default function Reservations({ sessionScope } = {}) {
           <div className="dash-page">
             <header className="dash-page-header dash-page-header-row">
               <div>
-                {sessionScope ? <h2 className="text-xl font-bold">Inscrits de la session</h2> : (
-                  <>
-                    <h1>Réservations</h1>
-                    <p>Saison {season} · séjour → session → réservations. Les saisons clôturées se consultent dans les archives.</p>
-                  </>
-                )}
+                <h1>Réservations</h1>
+                <p>Saison {season} · séjour → session → réservations. Les saisons clôturées se consultent dans les archives.</p>
               </div>
               <div className="dash-row-actions" style={{ flexWrap: "wrap" }}>
-                {!sessionScope && <label className="res27-season-picker">
+                <label className="res27-season-picker">
                   <span>Saison</span>
                   <select className="dash-input" value={season} onChange={(event) => changeSeason(event.target.value)}>
                     {seasonOptions.map((key) => (
                       <option key={key} value={key}>{key}{key === activeSeason ? " (active)" : ""}</option>
                     ))}
                   </select>
-                </label>}
+                </label>
                 <div className="res-stat-badge res-stat-green">
                   <span className="res-stat-value">{childCounts.validated}</span>
                   <span className="res-stat-label">enfants validés</span>
@@ -3700,7 +3692,7 @@ export default function Reservations({ sessionScope } = {}) {
 
             {/* Sélecteur de vue */}
             <div className="res-view-selector">
-              {VIEWS.filter((entry) => !sessionScope || entry.key !== "sessions").map((entry) => (
+              {VIEWS.map((entry) => (
                 <button key={entry.key} type="button"
                   className={`res-view-btn${entry.muted ? " res-view-btn-muted" : ""}${view === entry.key ? " is-active" : ""}`}
                   onClick={() => changeView(entry.key)}>
@@ -3714,13 +3706,13 @@ export default function Reservations({ sessionScope } = {}) {
 
             {/* Filtres séjour → session → transport */}
             <div className="res27-filters">
-              {!sessionScope && <select className="dash-input" value={filters.sejour} onChange={(event) => setFilter("sejour", event.target.value)}>
+              <select className="dash-input" value={filters.sejour} onChange={(event) => setFilter("sejour", event.target.value)}>
                 <option value="all">Tous les séjours</option>
                 {sejourOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>}
+              </select>
               {view !== "sessions" && (
                 <>
-                  {!sessionScope && <select className="dash-input" value={filters.session} onChange={(event) => setFilter("session", event.target.value)}>
+                  <select className="dash-input" value={filters.session} onChange={(event) => setFilter("session", event.target.value)}>
                     <option value="all">Toutes les sessions</option>
                     {sessionOptions.map((session) => (
                       <option key={session.id} value={session.id}>
@@ -3728,7 +3720,7 @@ export default function Reservations({ sessionScope } = {}) {
                       </option>
                     ))}
                     {orphanOccupancy && <option value={NO_SESSION}>Hors catalogue</option>}
-                  </select>}
+                  </select>
                   <select className="dash-input" value={filters.transport} onChange={(event) => setFilter("transport", event.target.value)}>
                     <option value="all">Tous les transports</option>
                     <option value="__transport__">Avec transport</option>
@@ -3736,7 +3728,7 @@ export default function Reservations({ sessionScope } = {}) {
                   </select>
                 </>
               )}
-              {((!sessionScope && (filters.sejour !== "all" || filters.session !== "all")) || filters.transport !== "all") && (
+              {(filters.sejour !== "all" || filters.session !== "all" || filters.transport !== "all") && (
                 <button type="button" className="dash-btn" onClick={() => setFilters({ sejour: "all", session: "all", transport: "all" })}>
                   Réinitialiser
                 </button>

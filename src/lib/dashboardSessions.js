@@ -5,7 +5,6 @@ export const SESSION_DASHBOARD_PATH = "/dashboard/sessions";
 
 export const SESSION_DASHBOARD_TABS = [
   { key: "", label: "Récapitulatif" },
-  { key: "inscrits", label: "Inscrits", section: "reservations" },
   { key: "equipe", label: "Équipe", section: "hr" },
   { key: "deroule", label: "Déroulé", section: "dayPlans" },
   { key: "budget", label: "Budget", section: SESSION_BUDGET_ACCESS },

@@ -17,15 +17,16 @@ function amountInCents(value, minimum = 0) {
 }
 
 function displayExpense(entry) {
-  const { postId, amountCents, label, date, author, status, reviewNote, fileName } = entry.data();
-  return { id: entry.id, postId, amountCents, label, date, author, status, reviewNote, fileName };
+  const { postId, amountCents, label, date, author, spentBy, status, reviewNote, fileName } = entry.data();
+  // « Dépensé par » : la personne qui a payé, à défaut celle qui a saisi la dépense.
+  return { id: entry.id, postId, amountCents, label, date, author, spentBy: spentBy || author || "", status, reviewNote, fileName };
 }
 
 export async function GET(request, { params }) {
   try {
     const { sessionId } = await params;
     const access = await requireSessionAccess(request, sessionId, SESSION_BUDGET_ACCESS);
-    const { db, session, office, direction, archived } = access;
+    const { db, session, office, direction, archived, actor } = access;
     const query = new URL(request.url).searchParams;
     if (query.get("vue") === "projection") {
       if (!office) throw sessionError("Prévisionnel réservé au bureau.", 403);
@@ -54,6 +55,7 @@ export async function GET(request, { params }) {
       office && !archived ? sessionBudgetDirectors(access, assignments) : [],
     ]);
     const saved = budget.data();
+    // La direction ne reçoit jamais les postes ni les dépenses du siège ; le bureau voit tout.
     const posts = (saved?.posts || []).filter((post) => office || isDirectionBudgetPost(post));
     const visiblePostIds = new Set(posts.map((post) => post.id));
     return sessionJson({
@@ -63,6 +65,7 @@ export async function GET(request, { params }) {
         .sort((left, right) => right.date.localeCompare(left.date)),
       ...(office ? { projection, directors, assignmentId: saved?.assignmentId || "" } : {}),
       scope: office ? "office" : "direction",
+      me: actor.name,
       canManage: office && !archived,
       canSpend: (office || direction) && !archived,
     });
@@ -92,7 +95,7 @@ export async function PATCH(request, { params }) {
         const existing = await transaction.get(expense);
         if (!existing.exists) throw sessionError("Dépense introuvable.", 404);
         const record = existing.data();
-        if (cancel ? record.paidBy !== "office" || record.status !== "validated" : record.status !== "submitted") {
+        if (cancel ? record.status !== "validated" : record.status !== "submitted") {
           throw sessionError("Cette dépense ne peut plus être modifiée. Actualisez le budget.", 409);
         }
         transaction.update(expense, {
@@ -158,17 +161,18 @@ export async function POST(request, { params }) {
     const { sessionId } = await params;
     const { db, session, office, direction, archived, actor } = await requireSessionAccess(request, sessionId, SESSION_BUDGET_ACCESS);
     if ((!office && !direction) || archived) throw sessionError("Le siège et la direction peuvent saisir les dépenses d’une session active.", 403);
-    const payer = office ? "office" : "direction";
     const form = await readSessionForm(request);
     const id = form.get("id");
     const postId = form.get("postId");
     const newPostLabel = String(form.get("newPostLabel") || "").trim();
     const label = String(form.get("label") || "").trim();
+    // La personne qui a payé (un·e adjoint·e, un·e animateur·rice…), sinon celle qui saisit.
+    const spentBy = String(form.get("spentBy") || "").trim().replace(/\s+/g, " ") || actor.name;
     const date = String(form.get("date") || "");
     const parsedDate = new Date(date + "T12:00:00Z");
     const choosingPost = isOperationId(postId) && !newPostLabel;
     const creatingPost = office && !postId && newPostLabel && newPostLabel.length <= 80;
-    if (!isOperationId(id) || (!choosingPost && !creatingPost) || label.length > 140
+    if (!isOperationId(id) || (!choosingPost && !creatingPost) || label.length > 140 || spentBy.length > 80
         || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsedDate.getTime()) || !parsedDate.toISOString().startsWith(date)) {
       throw sessionError("Renseignez le poste et la date de la dépense.", 400);
     }
@@ -176,15 +180,16 @@ export async function POST(request, { params }) {
     const ref = sessionBudgetRef(db, session);
     const entry = ref.collection("expenses").doc(id);
     const retry = (existing) => {
-      if (existing.get("authorUid") !== actor.uid || (existing.get("paidBy") || "direction") !== payer) {
+      if (existing.get("authorUid") !== actor.uid) {
         throw sessionError("Cette référence a déjà été utilisée. Ouvrez une nouvelle saisie.", 409);
       }
     };
     const previous = await entry.get();
     if (previous.exists) {
       retry(previous);
-      return sessionJson({ ok: true });
+      return sessionJson({ ok: true, postId: previous.get("postId") });
     }
+    let savedPostId = "";
 
     const receipt = form.get("file");
     const hasReceipt = typeof receipt === "string" ? Boolean(receipt) : Boolean(receipt?.size);
@@ -197,25 +202,29 @@ export async function POST(request, { params }) {
       }
       const saved = budget.data();
       const posts = saved?.posts || [];
+      // Le bureau saisit sur tous les postes (siège comme direction) ; la direction, sur les siens seulement.
       let post = choosingPost
-        ? posts.find((item) => item.id === postId && budgetPostPayer(item) === payer)
-        : posts.find((item) => budgetPostIdentity(item) === budgetPostIdentity({ label: newPostLabel, paidBy: payer }));
+        ? posts.find((item) => item.id === postId && (office || isDirectionBudgetPost(item)))
+        : posts.find((item) => budgetPostIdentity(item) === budgetPostIdentity({ label: newPostLabel, paidBy: "office" }));
       if (!post) {
         if (!creatingPost) throw sessionError("Ce poste n’est plus disponible. Actualisez le budget.", 409);
         if (posts.length >= MAX_SESSION_BUDGET_POSTS) throw sessionError("Ce budget a déjà atteint la limite de 100 postes.", 409);
-        post = { id: randomUUID(), label: newPostLabel, paidBy: payer, amountCents: 0 };
+        post = { id: randomUUID(), label: newPostLabel, paidBy: "office", amountCents: 0 };
         transaction.set(ref, { posts: [...posts, post], revision: (saved?.revision || 0) + 1, updatedBy: actor, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       }
       transaction.create(entry, {
-        postId: post.id, paidBy: payer, label: label || post.label, date, amountCents, ...file,
-        author: actor.name, authorUid: actor.uid, status: office ? "validated" : "submitted",
+        postId: post.id, paidBy: budgetPostPayer(post), label: label || post.label, date, amountCents, ...file,
+        spentBy, author: actor.name, authorUid: actor.uid, enteredBy: office ? "office" : "direction",
+        // Saisie du bureau : validée d'office. Saisie de la direction : à vérifier par le bureau.
+        status: office ? "validated" : "submitted",
         createdAt: FieldValue.serverTimestamp(),
       });
+      savedPostId = post.id;
       return true;
     });
     if (file) await recordSessionFile(entry, file, commit);
     else await commit();
-    return sessionJson({ ok: true }, 201);
+    return sessionJson({ ok: true, postId: savedPostId }, 201);
   } catch (error) {
     return sessionErrorResponse(error);
   }

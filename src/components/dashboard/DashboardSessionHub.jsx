@@ -14,7 +14,6 @@ import SessionOverview from "./SessionOverview";
 
 const loading = () => <Loader />;
 const DayPlans = dynamic(() => import("@/src/components/dashboard/DayPlans"), { loading });
-const Reservations = dynamic(() => import("@/src/components/dashboard/Reservations"), { loading });
 const SessionBudget = dynamic(() => import("@/src/components/session/SessionBudget"), { loading });
 const SessionDocuments = dynamic(() => import("@/src/components/session/SessionChildDocuments"), { loading });
 
@@ -83,8 +82,7 @@ export default function DashboardSessionHub({ sessionId, tab, initialEdit, prepa
           tab === "budget" ? (
             <SessionBudget key={String(initialEdit) + "/" + prepareFor} url={endpoint + "budget?espace=bureau"} initialEdit={initialEdit} prepareFor={prepareFor} />
           ) : tab === "pieces" ? <SessionDocuments url={endpoint + "documents?espace=bureau"} /> :
-          tab === "inscrits" && !archived ? <Reservations sessionScope={session} /> :
-          <SessionOverview session={session} tab={tab} archived={archived} visibleTabs={visible} canSeeArchives={isAdmin || sections.includes("archives")} />}
+          <SessionOverview session={session} tab={tab} archived={archived} visibleTabs={visible} />}
       </div>
     </div>
   );

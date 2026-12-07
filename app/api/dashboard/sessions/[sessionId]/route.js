@@ -1,7 +1,7 @@
 
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { SESSION_DASHBOARD_SECTIONS } from "@/src/lib/dashboardSessions";
-import { normalizeReservationStatus, reservationChildCount, sessionFillState, transportServesSession } from "@/src/lib/reservations";
+import { reservationChildCount, sessionFillState, transportServesSession } from "@/src/lib/reservations";
 import { requireDashboardSection } from "@/src/lib/serverAdminAuth";
 import { adminDb } from "@/src/lib/serverFirebase";
 import { sessionFamilyBookings } from "@/src/lib/serverChildDocuments";
@@ -10,18 +10,11 @@ import { sessionContractEntries } from "@/src/lib/serverSessionAssignments";
 import { sessionBudgetRef } from "@/src/lib/serverBudgetProjection";
 import { budgetSummary, CHILD_DOCUMENT_ACCESS, isDirectionAssignment, isDirectionBudgetPost, SESSION_BUDGET_ACCESS } from "@/src/lib/sessionOperations";
 
-async function enrollmentFor(access, includeRequests) {
-  const statuses = includeRequests ? ["pending", "validated", "waitlist"] : ["validated"];
-  const bookings = await sessionFamilyBookings(access, { statuses, includeArchived: access.archived });
-  const children = { validated: 0, pending: 0, waitlist: 0 };
-  for (const entry of bookings) {
-    const booking = entry.data();
-    children[normalizeReservationStatus(booking.status)] += reservationChildCount(booking);
-  }
-  return {
-    ...sessionFillState(access.session.capacity, children),
-    ...(includeRequests ? { pending: children.pending, waitlist: children.waitlist } : {}),
-  };
+// Enfants confirmés seulement, comme dans l'espace direction : les demandes en cours restent dans Réservations.
+async function enrollmentFor(access) {
+  const bookings = await sessionFamilyBookings(access, { statuses: ["validated"], includeArchived: access.archived });
+  const validated = bookings.reduce((total, entry) => total + reservationChildCount(entry.data()), 0);
+  return sessionFillState(access.session.capacity, { validated });
 }
 
 async function teamFor(access) {
@@ -99,7 +92,7 @@ export async function GET(request, { params }) {
     const can = (section) => actor.isAdmin || actor.sections.includes(section);
     const canSeeCounts = ["reservations", SESSION_BUDGET_ACCESS, CHILD_DOCUMENT_ACCESS, "transport"].some(can);
     const [enrollment, team, budget, convoys] = await Promise.all([
-      canSeeCounts ? enrollmentFor(access, can("reservations")) : undefined,
+      canSeeCounts ? enrollmentFor(access) : undefined,
       can("hr") ? teamFor(access) : undefined,
       can(SESSION_BUDGET_ACCESS) ? budgetFor(access) : undefined,
       can("transport") ? convoysFor(access) : undefined,

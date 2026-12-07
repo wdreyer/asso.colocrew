@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { FaArrowRight, FaBus, FaCalendarAlt, FaUserFriends, FaWallet } from "react-icons/fa";
-import { Badge, Card, EmptyState, Loader } from "@/src/components/espace/ui";
+import { Card, EmptyState, Loader } from "@/src/components/espace/ui";
 import { SessionProblem, shortDate, useSessionResource } from "@/src/components/session/SessionOperationsUi";
 import { formatBudgetAmount } from "@/src/lib/sessionOperations";
 import { sessionDashboardHref } from "@/src/lib/dashboardSessions";
@@ -20,11 +20,12 @@ function SectionHeading({ title, Icon, href, action }) {
   );
 }
 
+// Comme pour la direction : seuls les enfants confirmés comptent, les demandes restent dans Réservations.
 function Enrollment({ enrollment, href }) {
-  const { capacity, validated, remaining, pending, waitlist } = enrollment;
+  const { capacity, validated, remaining } = enrollment;
   return (
     <Card>
-      <SectionHeading title="Inscriptions" Icon={FaUserFriends} href={href} action="Voir les inscrits" />
+      <SectionHeading title="Enfants" Icon={FaUserFriends} href={href} action="Voir les enfants" />
       <p className="mt-4 text-3xl font-bold text-[#24173D]">{validated}{capacity > 0 && <span className="text-lg text-[#6b5c7b]"> / {capacity}</span>}</p>
       <p className="mt-1 text-sm text-[#6b5c7b]">{validated === 1 ? "Enfant confirmé" : "Enfants confirmés"}</p>
       {capacity > 0 && (
@@ -32,12 +33,6 @@ function Enrollment({ enrollment, href }) {
           <progress aria-label="Remplissage du séjour" className="mt-3 h-2 w-full appearance-none overflow-hidden rounded-full bg-[#eee6f3] [&::-moz-progress-bar]:bg-[#B8336A] [&::-webkit-progress-bar]:bg-[#eee6f3] [&::-webkit-progress-value]:bg-[#B8336A]" max={capacity} value={Math.min(validated, capacity)} />
           <p className="mt-1 text-sm text-[#6b5c7b]">{remaining > 0 ? remaining + (remaining === 1 ? " place disponible" : " places disponibles") : "Capacité atteinte"}</p>
         </>
-      )}
-      {(pending > 0 || waitlist > 0) && (
-        <p className="mt-3 flex flex-wrap gap-2">
-          {pending > 0 && <Badge tone="warning">{pending} en cours</Badge>}
-          {waitlist > 0 && <Badge tone="info">{waitlist} en liste d’attente</Badge>}
-        </p>
       )}
     </Card>
   );
@@ -123,7 +118,7 @@ function SessionConvoys({ session, convoys, archived }) {
   );
 }
 
-export default function SessionOverview({ session, tab, archived, visibleTabs, canSeeArchives }) {
+export default function SessionOverview({ session, tab, archived, visibleTabs }) {
   const { data, error, refresh } = useSessionResource("/api/dashboard/sessions/" + encodeURIComponent(session.id), 60000);
   const link = (key) => visibleTabs.some((entry) => entry.key === key) ? sessionDashboardHref(session.id, key) : undefined;
   if (!data) return error ? <SessionProblem error={error} retry={refresh} /> : <Loader label="Chargement du séjour…" />;
@@ -142,14 +137,9 @@ export default function SessionOverview({ session, tab, archived, visibleTabs, c
         </>
       ) : tab === "convoyages" ? (
         <SessionConvoys session={session} convoys={convoys || []} archived={archived} />
-      ) : tab === "inscrits" ? (
-        <>
-          {enrollment && <Enrollment enrollment={enrollment} />}
-          {canSeeArchives && <Link className="dash-btn" href="/dashboard/archives">Ouvrir les archives</Link>}
-        </>
       ) : (
         <div className="grid items-start gap-3 md:grid-cols-2">
-          {enrollment && <Enrollment enrollment={enrollment} href={link("inscrits")} />}
+          {enrollment && <Enrollment enrollment={enrollment} href={link("pieces")} />}
           {team && (
             <Card>
               <SectionHeading title="Équipe affectée" Icon={FaUserFriends} href={link("equipe")} action="Voir l’équipe" />
