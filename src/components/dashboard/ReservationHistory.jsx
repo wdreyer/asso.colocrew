@@ -29,6 +29,7 @@ const ACTIVITY_LABELS = {
   caf: "Réponse CAF reçue",
   document: "Pièce du dossier",
   payment: "Paiement reçu",
+  paymentCancelled: "Paiement annulé",
   created: "Demande reçue",
 };
 

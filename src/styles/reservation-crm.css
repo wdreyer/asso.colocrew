@@ -144,6 +144,7 @@
 .crm-event.is-followUp, .crm-event.is-assign { border-left-color: #f5c2d7; }
 .crm-event.is-status { border-left-color: #b8336a; }
 .crm-event.is-payment { border-left-color: #2f855a; }
+.crm-event.is-paymentCancelled { border-left-color: #c53030; }
 .crm-event.is-document { border-left-color: #3b6fb0; }
 .crm-event.is-created { border-left-color: #9a8aa8; }
 

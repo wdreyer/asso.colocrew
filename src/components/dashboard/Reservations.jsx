@@ -17,6 +17,7 @@ import {
 import ReservationWhatsAppActions from "@/src/components/dashboard/ReservationWhatsAppActions";
 import { whatsappPhone } from "@/src/lib/reservationWhatsApp";
 import ReservationHistory, { activityRef, operatorActivity } from "@/src/components/dashboard/ReservationHistory";
+import ReservationPayments from "@/src/components/dashboard/ReservationPayments";
 import { dashboardFetch } from "@/src/lib/dashboardFetch";
 import { useAuth } from "@/src/contexts/AuthContext";
 import Badge from "@/src/components/dashboard/ui/Badge";
@@ -1240,7 +1241,7 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
                 <span>Famille</span><span>{fmtCur(quote.familyTotal)}</span><span>{fmtCur(paid)}</span><span>{fmtCur(due)}</span>
               </div>
             </>}
-            {quote.funders.length === 0 && paid > 0 && <div className="rp-price-calc-summary-row"><span>Déjà payé</span><span>{fmtCur(paid)}</span></div>}
+            {quote.funders.length === 0 && <div className="rp-price-calc-summary-row"><span>Déjà payé</span><span>{fmtCur(paid)}</span></div>}
             {quote.funders.length === 0 && <div className="rp-price-calc-summary-row"><span>Reste à payer</span><span>{fmtCur(due)}</span></div>}
           </div>
         )}
@@ -1252,6 +1253,7 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
           </button>
         </div>
       </div>
+      <ReservationPayments item={item} onSave={onSave} />
     </div>
   );
 }
