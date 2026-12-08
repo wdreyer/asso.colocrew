@@ -242,7 +242,7 @@ function ExpenseJournal({ url, data, posts, filters, setFilters, people, onChang
                     <p className={"truncate text-sm font-bold " + (struck ? "text-[#8a7d97] line-through" : "")}>{expense.label}</p>
                     <p className="flex min-w-0 items-center gap-1.5 truncate text-xs text-[#6b5c7b]">
                       {office && <span className={"size-2 shrink-0 rounded-full " + PAYERS[payer].bar} title={PAYERS[payer].label} />}
-                      {post?.label || "Poste supprimé"}
+                      {post?.label || "Poste supprimé"}{expense.fromReport && " · fiche de frais"}
                     </p>
                   </div>
                   <p className={"text-right text-sm font-bold lg:hidden " + money + (struck ? " text-[#8a7d97] line-through" : "")}>{formatBudgetAmount(expense.amountCents)}</p>

@@ -1,4 +1,5 @@
 import { CHILD_DOCUMENT_ACCESS, SESSION_BUDGET_ACCESS } from "./sessionOperations";
+import { EXPENSE_REPORT_ACCESS } from "./expenseReports";
 import { SESSION_DASHBOARD_PATH, SESSION_DASHBOARD_SECTIONS, SESSION_DASHBOARD_TABS } from "./dashboardSessions";
 
 export const DASHBOARD_NAV = [
@@ -39,6 +40,7 @@ export const DASHBOARD_NAV = [
       { label: "Budgets des séjours", href: "/dashboard/budgets-sejour", icon: "finance", section: SESSION_BUDGET_ACCESS, hideInNav: true },
       { label: "Pièces des enfants", href: "/dashboard/pieces-enfants", icon: "file", section: CHILD_DOCUMENT_ACCESS, hideInNav: true },
       { label: "Convoyages", href: "/dashboard/transport", icon: "transport", section: "transport", hideInNav: true },
+      { label: "Fiches de frais", href: "/dashboard/frais", icon: "receipt", section: EXPENSE_REPORT_ACCESS },
       { label: "Finances", href: "/dashboard/finances", icon: "finance", section: "finance" },
       { label: "Archives des saisons", href: "/dashboard/archives", icon: "archive", section: "archives" },
     ],

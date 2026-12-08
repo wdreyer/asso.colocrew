@@ -17,9 +17,9 @@ function amountInCents(value, minimum = 0) {
 }
 
 function displayExpense(entry) {
-  const { postId, amountCents, label, date, author, spentBy, status, reviewNote, fileName } = entry.data();
+  const { postId, amountCents, label, date, author, spentBy, status, reviewNote, fileName, reportId } = entry.data();
   // « Dépensé par » : la personne qui a payé, à défaut celle qui a saisi la dépense.
-  return { id: entry.id, postId, amountCents, label, date, author, spentBy: spentBy || author || "", status, reviewNote, fileName };
+  return { id: entry.id, postId, amountCents, label, date, author, spentBy: spentBy || author || "", status, reviewNote, fileName, fromReport: Boolean(reportId) };
 }
 
 export async function GET(request, { params }) {
