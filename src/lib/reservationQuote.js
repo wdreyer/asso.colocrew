@@ -2,8 +2,12 @@ export const DISCOUNT_REASONS = {
   group: "Inscription groupée",
   sibling: "Fratrie",
   offer: "Offre commerciale",
+  promo: "Code promo",
   other: "Autre motif",
 };
+
+/** Motifs qui demandent une précision, visible dans le devis : le texte libre, ou le code promo utilisé. */
+export const DETAILED_REASONS = ["other", "promo"];
 
 function cents(value) {
   const text = String(value ?? "").trim().replace(",", ".");
@@ -97,9 +101,9 @@ export function calculateReservationQuote({ stay, transport, discountKind, disco
 
   if (discountKind && discountKind !== "none") {
     const value = cents(discountValue);
-    const detail = discountReason === "other" ? String(discountDetail || "").trim() : "";
-    if (!Object.hasOwn(DISCOUNT_REASONS, discountReason) || (discountReason === "other" && !detail)) {
-      return { error: "Sélectionnez le motif de la remise et précisez-le si nécessaire." };
+    const detail = DETAILED_REASONS.includes(discountReason) ? String(discountDetail || "").trim() : "";
+    if (!Object.hasOwn(DISCOUNT_REASONS, discountReason) || (DETAILED_REASONS.includes(discountReason) && !detail)) {
+      return { error: discountReason === "promo" ? "Indiquez le code promo." : "Sélectionnez le motif de la remise et précisez-le si nécessaire." };
     }
     if (value === null || value <= 0 || !["percent", "amount"].includes(discountKind) || (discountKind === "percent" && value > 10000)) {
       return { error: "Renseignez une remise positive. Un pourcentage est limité à 100 %." };

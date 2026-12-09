@@ -11,6 +11,7 @@ import { FaArrowRight } from "react-icons/fa";
 import RecapReservation from "../components/reserver/RecapReservation";
 import ReservationFormFields from "../components/reserver/ReservationForm";
 import PaymentOptions from "../components/reserver/PaymentOptions";
+import { promoPricing } from "@/src/lib/promoCodes";
 import Spinner from "../components/layout/Spinner";
 import {
   calculateReservationPriceRange,
@@ -701,8 +702,7 @@ function ReservationForm({
     discountFactor,
     transportFee: effectiveTransportFee,
     insuranceFee: formData.insuranceOpted ? insuranceFee : 0,
-    flatDiscount:
-      String(formData?.legal?.promoCode || "").trim().toUpperCase() === "NOEL" ? 50 : 0,
+    ...promoPricing(formData?.legal?.promoCode),
   });
 
   const computedTotalPriceMin = computedRange.min;
@@ -744,7 +744,7 @@ function ReservationForm({
         basePriceMax: selectedPriceRange.max,
         childCount: nbChildren,
         discountFactor,
-        flatDiscount: String(formData?.legal?.promoCode || "").trim().toUpperCase() === "NOEL" ? 50 : 0,
+        flatDiscount: promoPricing(formData?.legal?.promoCode).flatDiscount,
         urlSejour, urlStartDate, urlEndDate, urlAgeGroup,
         // Session choisie, identifiée comme dans le backoffice ("<sejourId>__<startDate>").
         sessionId: publicSessionId(sejourId, urlStartDate),

@@ -1,12 +1,10 @@
 "use client";
 
 import { FaChild, FaUserShield } from "react-icons/fa";
+import { findPromoCode } from "@/src/lib/promoCodes";
 
 export default function ReservationForm({ formData, handleChange }) {
-  const validPromo50 = ["NOEL"];
-  const showPromo50 = validPromo50.includes(
-    (formData.legal.promoCode || "").trim().toUpperCase()
-   );
+  const promo = findPromoCode(formData.legal.promoCode);
 
   // Gestion spécifique pour le fichier justificatif avec design amélioré
   const handleFileChange = (e) => {
@@ -324,9 +322,9 @@ export default function ReservationForm({ formData, handleChange }) {
                 className="border border-gray-300 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-[#B8336A]"
                 placeholder="Ex: PROMO2025"
               />
-              {showPromo50 && (
+              {promo && (
                 <span className="text-sm text-green-600 font-semibold">
-                  🎉 Réduction de 50 €
+                  🎉 Réduction de {promo.kind === "percent" ? promo.value + " % sur le séjour" : promo.value + " €"}
                 </span>
               )}
             </div>

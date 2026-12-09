@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 
 import { isHiddenSejour, isPublicBookableSession, sejourIdCandidates, upcomingSessions } from "@/src/lib/availability";
 import { sessionIdOf } from "@/src/lib/sessionCatalog";
+import { findPromoCode } from "@/src/lib/promoCodes";
 import {
   computeSessionOccupancy,
   legacyWeekOf,
@@ -225,7 +226,7 @@ export async function POST(request) {
       address: legal.address || "",
       city: legal.city || "",
       postalCode: legal.postalCode || "",
-      promoCode: legal.promoCode || "",
+      promoCode: String(legal.promoCode || "").trim().slice(0, 40),
       cafOrSecu: legal.cafOrSecu || "",
       justificatifUrl: pdfUrl,
       message: legal.message || "",
@@ -261,6 +262,8 @@ export async function POST(request) {
       childCount: normalizedChildCount,
       discountFactor: Number(discountFactor) || 1,
       flatDiscount: Number(flatDiscount) || 0,
+      // Code reconnu au moment de la demande : l'onglet Tarif du dashboard le propose dans le devis.
+      promo: findPromoCode(legal.promoCode) || null,
       transportFee: Number(transportFee) || 0,
       insuranceFee: insuranceOpted ? Number(insuranceFee) : 0,
       paymentStatus,

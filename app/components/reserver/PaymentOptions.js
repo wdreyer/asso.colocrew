@@ -11,6 +11,7 @@ import {
   resolveSejourPriceRange,
   siblingDiscountFactor,
 } from "@/src/lib/pricing";
+import { findPromoCode, promoPricing } from "@/src/lib/promoCodes";
 
 export default function PaymentOptions({
   formData,
@@ -22,10 +23,8 @@ export default function PaymentOptions({
   selectedStartDate,
   onEstimatedPriceChange,
 }) {
-  const validPromo50 = ["NOEL"];
-  const promoInput = (formData?.legal?.promoCode || "").trim().toUpperCase();
-  const hasPromo50 = validPromo50.includes(promoInput);
-  const flatDiscount = hasPromo50 ? 50 : 0;
+  const promo = findPromoCode(formData?.legal?.promoCode);
+  const { flatDiscount, stayDiscountPercent } = promoPricing(promo?.code);
   const childCount = normalizeChildCount(numberOfChildren);
   const discountFactor = siblingDiscountFactor(childCount);
   const activeInsuranceFee = formData?.insuranceOpted ? insuranceFee : 0;
@@ -45,8 +44,9 @@ export default function PaymentOptions({
         transportFee,
         insuranceFee: activeInsuranceFee,
         flatDiscount,
+        stayDiscountPercent,
       }),
-    [baseRange, childCount, discountFactor, transportFee, activeInsuranceFee, flatDiscount],
+    [baseRange, childCount, discountFactor, transportFee, activeInsuranceFee, flatDiscount, stayDiscountPercent],
   );
 
   const calculatedPriceString = hasBaseRange
@@ -76,11 +76,11 @@ export default function PaymentOptions({
       </div>,
     );
   }
-  if (hasPromo50) {
+  if (promo) {
     discountLines.push(
-      <div key="promo50" className="border-b border-gray-200 py-2 flex justify-between text-green-600 font-semibold">
-        <span>Code promo ({formData.legal.promoCode.trim()})</span>
-        <span>-50 €</span>
+      <div key="promo" className="border-b border-gray-200 py-2 flex justify-between text-green-600 font-semibold">
+        <span>Code promo ({promo.code}){promo.kind === "percent" ? " sur le séjour" : ""}</span>
+        <span>{promo.label}</span>
       </div>,
     );
   }

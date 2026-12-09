@@ -183,6 +183,7 @@ export function calculateReservationPriceRange(
     transportFee = 0,
     insuranceFee = 0,
     flatDiscount = 0,
+    stayDiscountPercent = 0,
   } = {},
 ) {
   const safeRange = extractPriceRange(range);
@@ -191,9 +192,11 @@ export function calculateReservationPriceRange(
   const safeTransport = Number(transportFee) || 0;
   const safeInsurance = Number(insuranceFee) || 0;
   const safeFlatDiscount = Number(flatDiscount) || 0;
+  // Code promo en pourcentage : sur le prix du séjour seulement, après la remise fratrie.
+  const promoFactor = 1 - Math.min(Math.max(Number(stayDiscountPercent) || 0, 0), 100) / 100;
 
-  const perChildMin = safeRange.min * safeFactor + safeTransport + safeInsurance;
-  const perChildMax = safeRange.max * safeFactor + safeTransport + safeInsurance;
+  const perChildMin = safeRange.min * safeFactor * promoFactor + safeTransport + safeInsurance;
+  const perChildMax = safeRange.max * safeFactor * promoFactor + safeTransport + safeInsurance;
 
   return clampRange(
     Math.max(0, perChildMin * safeChildCount - safeFlatDiscount),
