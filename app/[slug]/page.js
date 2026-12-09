@@ -1,108 +1,71 @@
-"use client";
+import { notFound } from "next/navigation";
+import JsonLd from "@/app/components/seo/JsonLd";
+import { SITE_URL, absoluteUrl, getPageByPath, plainText } from "@/src/lib/publicFirestore";
+import CmsSlugClient from "./CmsSlugClient";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { db } from "@/app/firebase";
-import { COLLECTIONS } from "@/src/lib/firebaseCollections";
-import StaticPageShell from "@/app/components/layout/StaticPageShell";
+export const revalidate = 300;
 
-function toMillis(value) {
-  if (value?.toMillis) return value.toMillis();
-  const parsed = Date.parse(String(value || ""));
-  return Number.isNaN(parsed) ? 0 : parsed;
+async function loadPage(params) {
+  const { slug } = await params;
+  const clean = String(slug || "").trim().toLowerCase();
+  if (!clean) return { path: "/", page: null };
+  const path = "/" + clean;
+  const page = await getPageByPath(path);
+  return { path, page: page === null ? await getPageByPath("/blog/" + clean) : page };
 }
 
-function humanizeSlug(slug) {
-  return String(slug || "")
-    .replace(/-/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+function titleOf(page, path) {
+  return String(page?.seoTitle || page?.nom || "").trim()
+    || path.slice(1).replace(/-/g, " ").replace(/^\w/, (char) => char.toUpperCase());
 }
 
-export default function RootDynamicPage() {
-  const params = useParams();
-  const slug = String(params?.slug || "").trim().toLowerCase();
-  const targetPath = `/${slug}`;
-  const legacyPath = `/blog/${slug}`;
+export async function generateMetadata({ params }) {
+  const { path, page } = await loadPage(params);
+  if (page === undefined) return {};
+  if (!page) return { title: "Page introuvable", robots: { index: false } };
+  const title = titleOf(page, path);
+  const description = String(page.seoDescription || page.subtitle || "").trim() || plainText(page.body);
+  const image = String(page.heroImage || "").trim();
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      type: "article",
+      title,
+      description,
+      url: path,
+      ...(image ? { images: [{ url: absoluteUrl(image) }] } : {}),
+      ...(page.updatedAt ? { modifiedTime: page.updatedAt } : {}),
+    },
+  };
+}
 
-  const [page, setPage] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (!slug) {
-      setLoading(false);
-      return undefined;
-    }
-
-    const q = query(
-      collection(db, COLLECTIONS.PAGES),
-      where("path", "in", [targetPath, legacyPath]),
-    );
-
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const docs = snapshot.docs
-          .map((entry) => ({ id: entry.id, ...entry.data() }))
-          .sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt));
-
-        const published =
-          docs.find(
-            (item) =>
-              String(item.status || "published").toLowerCase() === "published" &&
-              String(item.path || "").toLowerCase() === targetPath,
-          ) || docs.find((item) => String(item.status || "published").toLowerCase() === "published");
-
-        setPage(published || null);
-        setLoading(false);
-      },
-      () => {
-        setPage(null);
-        setLoading(false);
-      },
-    );
-
-    return () => unsubscribe();
-  }, [slug, targetPath, legacyPath]);
-
-  if (loading) {
-    return (
-      <main className="mx-auto max-w-5xl px-4 py-20 text-[#5b4b6f]">
-        Chargement...
-      </main>
-    );
-  }
-
-  if (!page) {
-    return (
-      <main className="mx-auto max-w-5xl px-4 py-20 text-[#24173D]">
-        <Link href="/" className="text-sm font-semibold text-[#A45A86] hover:underline">
-          ? Retour ? l'accueil
-        </Link>
-        <h1 className="mt-4 text-3xl font-extrabold" style={{ fontFamily: '"Baloo 2", cursive' }}>
-          Page introuvable
-        </h1>
-      </main>
-    );
-  }
-
+export default async function CmsSlugPage({ params }) {
+  const { path, page } = await loadPage(params);
+  // Firestore ne répond pas : la page se charge dans le navigateur, comme avant.
+  if (page === undefined) return <CmsSlugClient />;
+  if (!page) notFound();
+  const structured = {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: titleOf(page, path),
+    url: SITE_URL + path,
+    inLanguage: "fr-FR",
+    ...(page.updatedAt ? { dateModified: page.updatedAt } : {}),
+    isPartOf: { "@id": SITE_URL + "/#site" },
+    breadcrumb: {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Accueil", item: SITE_URL },
+        { "@type": "ListItem", position: 2, name: titleOf(page, path), item: SITE_URL + path },
+      ],
+    },
+  };
   return (
-    <StaticPageShell
-      title={String(page.nom || humanizeSlug(slug)).trim() || humanizeSlug(slug)}
-      subtitle={String(page.subtitle || "").trim()}
-      heroImage={String(page.heroImage || "").trim()}
-      eyebrow={String(page.eyebrow || page?.data?.category || "").trim()}
-      contentMaxClass="max-w-5xl"
-      articleMaxWidth="860px"
-    >
-      <div className="article-body">
-        {String(page.body || "").trim() ? (
-          <div dangerouslySetInnerHTML={{ __html: String(page.body || "") }} />
-        ) : (
-          <p>Aucun contenu pour cette page.</p>
-        )}
-      </div>
-    </StaticPageShell>
+    <>
+      <JsonLd data={structured} />
+      <CmsSlugClient initialPage={page} />
+    </>
   );
 }

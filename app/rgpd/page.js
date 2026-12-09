@@ -1,7 +1,16 @@
-import StaticPageFirebase from "../components/layout/StaticPageFirebase";
+import CmsPage, { cmsMetadata } from "../components/layout/CmsPage";
+
+export const revalidate = 300;
+
+export function generateMetadata() {
+  return cmsMetadata("/rgpd", {
+    title: "Politique de confidentialité",
+    description: "Politique de confidentialité de ColoCrew : données collectées, usage, durée de conservation et vos droits.",
+  });
+}
 export default function Page() {
     return (
-      <StaticPageFirebase
+      <CmsPage
       path="/rgpd"
       fallbackTitle="Politique de confidentialité"
       fallbackSubtitle="Protection des données personnelles et droits des utilisateurs chez ColoCrew."
@@ -199,7 +208,7 @@ export default function Page() {
           </p>
         </section>
       </div>
-    </StaticPageFirebase>
+    </CmsPage>
     );
   }
   

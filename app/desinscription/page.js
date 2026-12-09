@@ -3,7 +3,7 @@ import { normalizeEmail, verifyUnsubscribeToken } from "@/src/lib/unsubscribe";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Désinscription | ColoCrew",
+  title: "Désinscription",
   robots: { index: false, follow: false },
 };
 

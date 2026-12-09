@@ -1876,10 +1876,51 @@ function SocialSection() {
 /* ─────────────────────────────────────────
    EXPORT
 ───────────────────────────────────────── */
-export default function Home2026() {
-  const [homepageContent, setHomepageContent] = useState(DEFAULT_HOME_CONTENT);
-  const [sejoursById, setSejoursById] = useState(() => new Map());
-  const [blogArticlesFromFirebase, setBlogArticlesFromFirebase] = useState([]);
+function updatedMillis(value) {
+  if (value?.toMillis) return value.toMillis();
+  const parsed = Date.parse(String(value || ""));
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+/** Pages publiées proposées comme articles sur l'accueil, dans l'ordre choisi. */
+function publishedHomeArticles(rows) {
+  return rows
+    .filter((item) => {
+      const path = String(item?.path || "").toLowerCase();
+      if (!path || path === "/" || path === "/blog") return false;
+      const status = String(item?.status || "published").toLowerCase();
+      return status === "published";
+    })
+    .sort((a, b) => {
+      const aOrder = Number(a?.data?.sortOrder ?? a.sortOrder ?? 9999);
+      const bOrder = Number(b?.data?.sortOrder ?? b.sortOrder ?? 9999);
+      if (aOrder !== bOrder) return aOrder - bOrder;
+      const aUpdated = updatedMillis(a.updatedAt);
+      const bUpdated = updatedMillis(b.updatedAt);
+      if (aUpdated !== bUpdated) return bUpdated - aUpdated;
+      return String(a.nom || a.titre || "").localeCompare(
+        String(b.nom || b.titre || ""),
+        "fr",
+        { sensitivity: "base" },
+      );
+    });
+}
+
+/** Contenu de l'accueil enregistré dans le dashboard (document « / » des pages). */
+function homeContentFrom(pages) {
+  const home = (pages || []).find((page) => page.id === "homepage-config-2026")
+    || (pages || []).find((page) => String(page.path || "") === "/");
+  return home ? mergeHomepageContent(home.data, home) : DEFAULT_HOME_CONTENT;
+}
+
+/**
+ * Page d'accueil. `initialPages` et `initialSejours` viennent du serveur : la page arrive complète
+ * (Google lit les séjours et les textes du dashboard), puis Firestore la tient à jour en direct.
+ */
+export default function Home2026({ initialPages = null, initialSejours = null }) {
+  const [homepageContent, setHomepageContent] = useState(() => (initialPages ? homeContentFrom(initialPages) : DEFAULT_HOME_CONTENT));
+  const [sejoursById, setSejoursById] = useState(() => new Map((initialSejours || []).map((sejour) => [sejour.id, sejour])));
+  const [blogArticlesFromFirebase, setBlogArticlesFromFirebase] = useState(() => (initialPages ? publishedHomeArticles(initialPages) : []));
   const [retoursById, setRetoursById] = useState(() => new Map());
 
   useEffect(() => {
@@ -1950,28 +1991,7 @@ export default function Home2026() {
     const unsubscribe = onSnapshot(
       collection(db, COLLECTIONS.PAGES),
       (snapshot) => {
-        const rows = snapshot.docs
-          .map((entry) => ({ id: entry.id, ...entry.data() }))
-          .filter((item) => {
-            const path = String(item?.path || "").toLowerCase();
-            if (!path || path === "/" || path === "/blog") return false;
-            const status = String(item?.status || "published").toLowerCase();
-            return status === "published";
-          })
-          .sort((a, b) => {
-            const aOrder = Number(a?.data?.sortOrder ?? a.sortOrder ?? 9999);
-            const bOrder = Number(b?.data?.sortOrder ?? b.sortOrder ?? 9999);
-            if (aOrder !== bOrder) return aOrder - bOrder;
-            const aUpdated = a?.updatedAt?.toMillis ? a.updatedAt.toMillis() : 0;
-            const bUpdated = b?.updatedAt?.toMillis ? b.updatedAt.toMillis() : 0;
-            if (aUpdated !== bUpdated) return bUpdated - aUpdated;
-            return String(a.nom || a.titre || "").localeCompare(
-              String(b.nom || b.titre || ""),
-              "fr",
-              { sensitivity: "base" },
-            );
-          });
-        setBlogArticlesFromFirebase(rows);
+        setBlogArticlesFromFirebase(publishedHomeArticles(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }))));
       },
       () => {
         setBlogArticlesFromFirebase([]);

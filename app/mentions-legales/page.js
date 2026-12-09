@@ -1,8 +1,17 @@
 import Link from "next/link";
-import StaticPageFirebase from "../components/layout/StaticPageFirebase";
+import CmsPage, { cmsMetadata } from "../components/layout/CmsPage";
+
+export const revalidate = 300;
+
+export function generateMetadata() {
+  return cmsMetadata("/mentions-legales", {
+    title: "Mentions légales",
+    description: "Mentions légales du site colocrew.com, édité par l'association ColoCrew.",
+  });
+}
 export default function Page() {
   return (
-    <StaticPageFirebase
+    <CmsPage
       path="/mentions-legales"
       fallbackTitle="Mentions légales"
       fallbackSubtitle="Informations légales et de conformité de l'association ColoCrew."
@@ -212,7 +221,7 @@ export default function Page() {
         </ul>
       </section>
       </div>
-    </StaticPageFirebase>
+    </CmsPage>
   );
 }
 

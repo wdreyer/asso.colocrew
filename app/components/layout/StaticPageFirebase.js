@@ -24,9 +24,11 @@ export default function StaticPageFirebase({
   eyebrow = "",
   contentMaxClass = "max-w-6xl",
   articleMaxWidth = "",
+  initialPage = null,
   children,
 }) {
-  const [pageDoc, setPageDoc] = useState(null);
+  // `initialPage` vient du serveur : le contenu est déjà dans la page envoyée à Google.
+  const [pageDoc, setPageDoc] = useState(initialPage);
 
   useEffect(() => {
     const q = query(collection(db, COLLECTIONS.PAGES), where("path", "==", path));

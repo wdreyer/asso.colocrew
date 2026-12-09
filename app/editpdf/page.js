@@ -1,7 +1,7 @@
 import EditPdfClient from "./EditPdfClient";
 
 export const metadata = {
-  title: "Éditeur PDF - ColoCrew",
+  title: "Éditeur PDF",
   robots: { index: false, follow: false },
 };
 

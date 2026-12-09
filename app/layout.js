@@ -5,60 +5,82 @@ import Footer from "./components/layout/Footer";
 import ScrollToTop from "./components/layout/ScrollToTop";
 import MarketingScripts from "./components/layout/MarketingScripts";
 import ChristmasOffer from "./components/layout/ChristmasOffer";
+import JsonLd from "./components/seo/JsonLd";
+import { SITE_URL } from "@/src/lib/publicFirestore";
 
+const DESCRIPTION =
+  "Colonies de vacances pour les 11-17 ans : ski, surf, eaux vives et projet artistique, en petits groupes. Association d'éducation populaire, aides CAF et VACAF acceptées.";
 
-// Définition des métadonnées pour le SEO
+// Chaque page donne son titre (« Ski Camp Evasion | ColoCrew ») et sa propre adresse canonique.
 export const metadata = {
-   icons: {
-    icon: '/favicon.ico',
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "ColoCrew · Colonies de vacances sportives et artistiques pour les 11-17 ans",
+    template: "%s | ColoCrew",
   },
-  title: 'ColoCrew - Séjours de vacances',
-  description:
-    "ColoCrew propose des colonies de vacances sportives et artistiques pour les jeunes, favorisant l'inclusivité et l'autonomie.",
-  keywords:
-    "Colonie de vacances, Surf Camp, Colo inclusive, Jeunes, Sport, Arts, Éducation",
-  authors: [{ name: 'ColoCrew' }],
+  description: DESCRIPTION,
+  applicationName: "ColoCrew",
+  keywords: [
+    "colonie de vacances", "colo ado", "séjour ski ado", "surf camp", "colo 11-17 ans",
+    "séjour artistique", "colo VACAF", "Pass Colo", "éducation populaire",
+  ],
+  authors: [{ name: "ColoCrew" }],
+  icons: { icon: "/favicon.ico", apple: "/LogoColoCrew.png" },
   openGraph: {
-    title: 'ColoCrew - Séjours de vacances sportifs et artistiques',
-    description:
-      "Découvre les colonies de vacances ColoCrew : surf, projet artistique et autonomie pour les jeunes.",
-    url: 'https://www.colocrew.com',
-    type: 'website',
-    images: [
-      {
-        url: 'https://www.colocrew.com/_next/image?url=%2FLogoColoCrew.png&w=128&q=75',
-        width: 128,
-        height: 75,
-      },
-    ],
+    type: "website",
+    locale: "fr_FR",
+    siteName: "ColoCrew",
+    title: "ColoCrew · Colonies de vacances sportives et artistiques",
+    description: DESCRIPTION,
+    url: SITE_URL,
+    images: [{ url: "/images/ski-hero-poster.jpg", width: 960, height: 540, alt: "Jeunes au ski avec ColoCrew" }],
   },
-  alternates: {
-    canonical: 'https://www.colocrew.com',
+  twitter: { card: "summary_large_image" },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large" } },
+  formatDetection: { telephone: false, address: false, email: false },
+};
+
+const ORGANIZATION = {
+  "@context": "https://schema.org",
+  "@type": "EducationalOrganization",
+  "@id": SITE_URL + "/#organisation",
+  name: "ColoCrew",
+  alternateName: "Association ColoCrew",
+  url: SITE_URL,
+  logo: SITE_URL + "/LogoColoCrew.png",
+  image: SITE_URL + "/images/ski-hero-poster.jpg",
+  description: DESCRIPTION,
+  email: "info@colocrew.com",
+  telephone: "+33184210230",
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "1 rue Magenta",
+    postalCode: "93500",
+    addressLocality: "Pantin",
+    addressCountry: "FR",
   },
+  sameAs: [
+    "https://www.instagram.com/_colocrew/",
+    "https://www.linkedin.com/company/colocrew",
+  ],
+};
+
+const WEBSITE = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "@id": SITE_URL + "/#site",
+  name: "ColoCrew",
+  url: SITE_URL,
+  inLanguage: "fr-FR",
+  publisher: { "@id": SITE_URL + "/#organisation" },
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="fr">
       <head>
-        {/* JSON-LD pour les données structurées */}
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "EducationalOrganization",
-              "name": "ColoCrew",
-              "url": "https://www.colocrew.com",
-              "logo": "https://www.colocrew.com/logo.png",
-              "description": "ColoCrew propose des colonies de vacances sportives et artistiques pour les jeunes.",
-              "sameAs": [
-                "https://www.facebook.com/ColoCrew",
-                "https://www.instagram.com/ColoCrew"
-              ]
-            }),
-          }}
-        />
+        <JsonLd data={ORGANIZATION} />
+        <JsonLd data={WEBSITE} />
       </head>
       <body className="font-body overflow-x-hidden">
         <MarketingScripts />

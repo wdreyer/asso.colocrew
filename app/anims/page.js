@@ -1,8 +1,17 @@
-﻿import StaticPageFirebase from "../components/layout/StaticPageFirebase";
+﻿import CmsPage, { cmsMetadata } from "../components/layout/CmsPage";
+
+export const revalidate = 300;
+
+export function generateMetadata() {
+  return cmsMetadata("/anims", {
+    title: "Équipe et recrutement",
+    description: "Rejoindre l'équipe ColoCrew : animateurs et animatrices BAFA, directions, bénévoles. Nos valeurs, la préparation des équipes et comment postuler.",
+  });
+}
 
 export default function AnimsPage() {
   return (
-    <StaticPageFirebase
+    <CmsPage
       path="/anims"
       fallbackTitle="Équipe et recrutement"
       fallbackSubtitle=""

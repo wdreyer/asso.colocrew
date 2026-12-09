@@ -14,7 +14,7 @@ const SOCIAL_ICONS = {
   Facebook: <FaFacebookF />
 };
 export const metadata = {
-  title: "Bilan de l'été 2026 - ColoCrew",
+  title: "Bilan de l'été 2026",
   description: "Le mot de l'équipe ColoCrew après l'été 2026, et comment nous aider à continuer : bénévolat, adhésion, tee-shirt.",
   alternates: {
     canonical: "https://www.colocrew.com/edito-2026"

@@ -1,7 +1,7 @@
 import { StaffAuthProvider } from "@/src/contexts/StaffAuthContext";
 
 export const metadata = {
-  title: "Espace équipe — ColoCrew",
+  title: "Espace équipe",
   description: "Plannings, convoyages, contrats et documents des équipes ColoCrew.",
   robots: { index: false, follow: false },
 };

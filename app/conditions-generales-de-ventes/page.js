@@ -1,9 +1,18 @@
 import Link from "next/link";
-import StaticPageFirebase from "../components/layout/StaticPageFirebase";
+import CmsPage, { cmsMetadata } from "../components/layout/CmsPage";
+
+export const revalidate = 300;
+
+export function generateMetadata() {
+  return cmsMetadata("/conditions-generales-de-ventes", {
+    title: "Conditions générales de vente",
+    description: "Conditions générales de vente des séjours ColoCrew : réservation, paiement, annulation et assurance.",
+  });
+}
 
 export default function Page() {
   return (
-    <StaticPageFirebase
+    <CmsPage
       path="/conditions-generales-de-ventes"
       fallbackTitle="Conditions générales de vente"
       fallbackSubtitle="Règles de réservation, paiement, annulation et cadre contractuel des séjours ColoCrew."
@@ -258,7 +267,7 @@ export default function Page() {
         </ul>
       </section>
       </div>
-    </StaticPageFirebase>
+    </CmsPage>
   );
 }
 
