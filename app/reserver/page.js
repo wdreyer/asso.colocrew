@@ -11,7 +11,7 @@ import { FaArrowRight } from "react-icons/fa";
 import RecapReservation from "../components/reserver/RecapReservation";
 import ReservationFormFields from "../components/reserver/ReservationForm";
 import PaymentOptions from "../components/reserver/PaymentOptions";
-import { promoPricing } from "@/src/lib/promoCodes";
+import { findPromoCode, promoPricing, rememberedPromoCode } from "@/src/lib/promoCodes";
 import Spinner from "../components/layout/Spinner";
 import {
   calculateReservationPriceRange,
@@ -595,6 +595,7 @@ function ReservationPageContent() {
   const urlAgeGroup      = searchParams.get("ageGroup")      || "";
   const urlDepartureCity = searchParams.get("departureCity") || "";
   const urlReturnCity    = searchParams.get("returnCity")    || "";
+  const urlPromoCode     = searchParams.get("code")          || "";
 
   /* ── Cas sans paramètres : affiche la page de sélection ── */
   if (!urlSejour) {
@@ -608,6 +609,7 @@ function ReservationPageContent() {
     urlAgeGroup={urlAgeGroup}
     urlDepartureCity={urlDepartureCity}
     urlReturnCity={urlReturnCity}
+    urlPromoCode={urlPromoCode}
     estimatedPriceString={estimatedPriceString}
     setEstimatedPriceString={setEstimatedPriceString}
   />;
@@ -618,7 +620,7 @@ function ReservationPageContent() {
 ───────────────────────────────────────────────── */
 function ReservationForm({
   urlSejour, urlStartDate, urlEndDate, urlAgeGroup,
-  urlDepartureCity, urlReturnCity,
+  urlDepartureCity, urlReturnCity, urlPromoCode,
   estimatedPriceString, setEstimatedPriceString,
 }) {
   const [sejour,      setSejour]      = useState(null);
@@ -650,6 +652,13 @@ function ReservationForm({
 
   const [formData, setFormData] = useState(initialFormData);
   const handleChange = (e) => handleNestedChange(e, setFormData);
+
+  // Code venu de l'offre du site (ou d'un lien ?code=…) : déjà rempli, la famille n'a rien à retenir.
+  useEffect(() => {
+    const code = findPromoCode(urlPromoCode)?.code || rememberedPromoCode();
+    if (!code) return;
+    setFormData((prev) => (prev.legal.promoCode ? prev : { ...prev, legal: { ...prev.legal, promoCode: code } }));
+  }, [urlPromoCode]);
 
   /* Charge le séjour depuis Firestore */
   useEffect(() => {

@@ -4,6 +4,7 @@ import Header from "./components/layout/Header";
 import Footer from "./components/layout/Footer";
 import ScrollToTop from "./components/layout/ScrollToTop";
 import MarketingScripts from "./components/layout/MarketingScripts";
+import ChristmasOffer from "./components/layout/ChristmasOffer";
 
 
 // Définition des métadonnées pour le SEO
@@ -67,6 +68,7 @@ export default function RootLayout({ children }) {
           <main className="pt-[100px] md:pt-[108px] lg:pt-[114px] flex-grow">{children}</main>
           <Footer />
         </div>
+        <ChristmasOffer />
       </body>
     </html>
   );

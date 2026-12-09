@@ -19,6 +19,8 @@ import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import WhatsAppLink, { WHATSAPP_NUMBER } from "./WhatsAppLink";
 import { formatAgesLabel, formatSessionsLabel, usePublicSejours } from "@/src/lib/usePublicSejours";
 import { formatHolidayZones, sessionsHolidayZones } from "@/src/lib/schoolHolidays";
+import { PROMO_CAMPAIGN, findPromoCode, promoCampaignActive } from "@/src/lib/promoCodes";
+import { OPEN_OFFER_EVENT } from "./ChristmasOffer";
 
 /* ─── DATA ─────────────────────────────────── */
 
@@ -694,6 +696,7 @@ export default function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openKey, setOpenKey] = useState("");
   const [isAdminSession, setIsAdminSession] = useState(false);
+  const campaign = promoCampaignActive() ? findPromoCode(PROMO_CAMPAIGN.code) : null;
 
   useEffect(() => {
     let mounted = true;
@@ -730,14 +733,31 @@ export default function Header() {
         <div style={{ background: "#B8336A" }}>
           <div className="relative mx-auto flex max-w-[1240px] items-center justify-center px-4 py-1 sm:h-8 sm:py-0">
             <div className="flex flex-col items-center gap-0.5 text-white sm:flex-row sm:gap-2" style={{ margin: 0, fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.14em", lineHeight: 1.2 }}>
-              <span>SAISON 2027 • RÉSERVATIONS OUVERTES</span>
-              <span className="hidden opacity-70 sm:inline">|</span>
-              <Link
-                href="/sejours"
-                className="underline underline-offset-2 transition-opacity hover:opacity-80"
-              >
-                DÉCOUVRIR LES SÉJOURS 2027
-              </Link>
+              {campaign ? (
+                <>
+                  <span><span aria-hidden="true" className="mr-1.5 text-[#f3d27a]">✦</span>OFFRE DE NOËL • −{campaign.value} %<span className="hidden sm:inline"> SUR LES SÉJOURS 2027</span> AVEC LE CODE {campaign.code}</span>
+                  <span className="hidden opacity-70 sm:inline">|</span>
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new Event(OPEN_OFFER_EVENT))}
+                    className="font-bold uppercase underline underline-offset-2 transition-opacity hover:opacity-80"
+                    style={{ letterSpacing: "inherit" }}
+                  >
+                    EN PROFITER
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>SAISON 2027 • RÉSERVATIONS OUVERTES</span>
+                  <span className="hidden opacity-70 sm:inline">|</span>
+                  <Link
+                    href="/sejours"
+                    className="underline underline-offset-2 transition-opacity hover:opacity-80"
+                  >
+                    DÉCOUVRIR LES SÉJOURS 2027
+                  </Link>
+                </>
+              )}
             </div>
             {isAdminSession ? (
               <Link
