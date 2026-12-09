@@ -27,7 +27,9 @@ import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { siblingDiscountFactor } from "@/src/lib/pricing";
 import { CAF_EMAIL_TEXT, CAF_EMAIL_SLOT, escapeEmailHtml, renderReservationEmailContent } from "@/src/lib/reservationEmailContent";
-import { DISCOUNT_REASONS, FUNDER_KINDS, cafFieldsNeeded, calculateReservationQuote, discountLabel, funderLabel, quoteEmailVersion, quoteVersion, readFunders, readReservationQuote } from "@/src/lib/reservationQuote";
+import { findPromoCode } from "@/src/lib/promoCodes";
+import { downloadParentsCsv } from "@/src/lib/parentContacts";
+import { DETAILED_REASONS, DISCOUNT_REASONS, FUNDER_KINDS, cafFieldsNeeded, calculateReservationQuote, discountLabel, funderLabel, quoteEmailVersion, quoteVersion, readFunders, readReservationQuote } from "@/src/lib/reservationQuote";
 import { FAMILY_FUNDER, reservationMoney } from "@/src/lib/reservationMoney";
 import { isArchivedRecord, seasonOfRecord, useSeasons } from "@/src/lib/seasons";
 import { formatDateRange, useSessionCatalog } from "@/src/lib/sessions";
@@ -1066,6 +1068,15 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
   const saved = readReservationQuote(item.raw);
   const childCount = reservationChildCount(item);
   const suggestedRate = Math.round((1 - siblingDiscountFactor(childCount)) * 100);
+  // Code promo saisi par la famille : en pourcentage, il se cumule avec la remise fratrie sur le prix du séjour.
+  const promo = findPromoCode(item.promoCode);
+  const promoSuggestion = promo && (promo.kind === "percent"
+    ? {
+      kind: "percent",
+      value: Math.round((1 - (1 - suggestedRate / 100) * (1 - promo.value / 100)) * 10000) / 100,
+      detail: promo.code + (suggestedRate > 0 ? " + fratrie " + suggestedRate + " %" : ""),
+    }
+    : { kind: "amount", value: promo.value, detail: promo.code });
   const perChild = item.basePricePerChildMax || item.basePricePerChildMin || null;
   const [stay, setStay] = useState(String(saved?.baseStayPrice ?? (perChild == null ? item.requestedPrice ?? "" : Math.round(perChild * childCount * 100) / 100)));
   const [transport, setTransport] = useState(String(item.transportFee ?? ""));
@@ -1178,8 +1189,8 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
               </select>
             </label>
           )}
-          {discountKind !== "none" && discountReason === "other" && (
-            <label className="rp-email-label"><span>Préciser le motif (visible dans le devis)</span>
+          {discountKind !== "none" && DETAILED_REASONS.includes(discountReason) && (
+            <label className="rp-email-label"><span>{discountReason === "promo" ? "Code promo (visible dans le devis)" : "Préciser le motif (visible dans le devis)"}</span>
               <input className="dash-input" value={discountDetail} maxLength={120} onChange={(e) => setDiscountDetail(e.target.value)} />
             </label>
           )}
@@ -1188,6 +1199,14 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
           <button type="button" className="dash-btn" onClick={() => {
             setDiscountKind("percent"); setDiscountValue(String(suggestedRate)); setDiscountReason("sibling");
           }}>Appliquer la remise fratrie de {suggestedRate} %</button>
+        )}
+        {promoSuggestion && discountKind === "none" && (
+          <button type="button" className="dash-btn dash-btn-primary" onClick={() => {
+            setDiscountKind(promoSuggestion.kind); setDiscountValue(String(promoSuggestion.value));
+            setDiscountReason("promo"); setDiscountDetail(promoSuggestion.detail);
+          }}>
+            Appliquer le code {promo.code} ({promo.label}{promo.kind === "percent" && suggestedRate > 0 ? " + fratrie = -" + String(promoSuggestion.value).replace(".", ",") + " %" : ""})
+          </button>
         )}
 
         <div className="rp-price-calc-grid">
@@ -3682,6 +3701,11 @@ export default function Reservations() {
                     <polyline points="23 4 23 10 17 10" /><path d="M20.5 15A9 9 0 1 1 21 9" />
                   </svg>
                   Actualiser
+                </button>
+                <button type="button" className="dash-btn" disabled={!items.length}
+                  title="Un parent par ligne, toutes saisons : téléphones, emails, enfants, séjours"
+                  onClick={() => showToast(downloadParentsCsv(items.map((entry) => entry.raw || {})) + " parents exportés", "success")}>
+                  Exporter les parents (CSV)
                 </button>
                 <button type="button" className="dash-btn dash-btn-primary" onClick={() => setNewSessionId(filteredSession?.id || "")}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" strokeWidth="2.5" strokeLinecap="round" stroke="currentColor">
