@@ -10,6 +10,7 @@ import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { isPublicSejour, isSessionFull, isSessionLimited, upcomingSessions } from "@/src/lib/availability";
 import { sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 import { formatSessionRange } from "@/src/lib/usePublicSejours";
+import { sejourPath } from "@/src/lib/sejourUrls";
 import HolidayZoneChips from "../sejour/HolidayZoneChips";
 
 /* ─────────────────────────────────────────
@@ -707,7 +708,7 @@ function mergeTripsWithSejours(sourceTrips, sejoursById) {
     return {
       ...trip,
       sejourId,
-      href: `/sejours/${sejourId}`,
+      href: sejourPath(publicSejour),
       title: publicSejour.name || trip.title,
       image: publicSejour.heroImage || trip.image,
       age: formatSejourAgesForTrip(publicSejour) || trip.age,

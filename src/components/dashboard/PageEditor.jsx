@@ -13,6 +13,7 @@ import Badge from "@/src/components/dashboard/ui/Badge";
 import { useToast } from "@/src/contexts/ToastContext";
 import { db, storage } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
+import { sejourPath } from "@/src/lib/sejourUrls";
 
 /* ─── Text field groups for homepage ────────────────────────────────── */
 const TEXT_GROUPS = [
@@ -1253,7 +1254,7 @@ export default function PageEditor({ pageId }) {
                             const trips = [...(p.trips || [])];
                             trips[slot] = {
                               ...(trips[slot] || {}),
-                              sejourId: s.id, href: `/sejours/${s.id}`,
+                              sejourId: s.id, href: sejourPath(s),
                               title: s.name || "", image: s.heroImage || "",
                               age: fmtSejourAge(s), dates: "",
                               badge: slot === 0 ? "Séjour phare" : "Nouveauté 2026",

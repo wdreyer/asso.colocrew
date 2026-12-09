@@ -10,6 +10,7 @@ import { isPublicSejour, upcomingSessions } from "@/src/lib/availability";
 import { ageGroupsLabel, normalizeAge } from "@/src/lib/ages";
 import { HOLIDAY_ZONES, holidayZonesDetail, sessionHolidayZones, sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 import { formatSessionRange } from "@/src/lib/usePublicSejours";
+import { sejourPath } from "@/src/lib/sejourUrls";
 import HolidayZoneChips from "../components/sejour/HolidayZoneChips";
 import Spinner from "../components/layout/Spinner";
 
@@ -309,7 +310,7 @@ export default function SejoursList() {
                 emoji: "🌿",
               };
               return (
-                <Link key={sejour.id} href={`/sejours/${sejour.id}`} className="group block">
+                <Link key={sejour.id} href={sejourPath(sejour)} className="group block">
                   <article className="overflow-hidden rounded-[24px] border border-[#eadcf3] bg-white shadow-[0_16px_40px_rgba(64,31,97,0.08)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_26px_55px_rgba(64,31,97,0.14)]">
                     <div className="relative h-64 overflow-hidden">
                       <img

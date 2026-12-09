@@ -20,6 +20,7 @@ import WhatsAppLink, { WHATSAPP_NUMBER } from "./WhatsAppLink";
 import { formatAgesLabel, formatSessionsLabel, usePublicSejours } from "@/src/lib/usePublicSejours";
 import { formatHolidayZones, sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 import { PROMO_CAMPAIGN, findPromoCode, promoCampaignActive } from "@/src/lib/promoCodes";
+import { sejourPath } from "@/src/lib/sejourUrls";
 import { OPEN_OFFER_EVENT } from "./ChristmasOffer";
 
 /* ─── DATA ─────────────────────────────────── */
@@ -27,7 +28,7 @@ import { OPEN_OFFER_EVENT } from "./ChristmasOffer";
 /** Menu entries for every séjour still to come (see usePublicSejours). */
 function useSejoursItems() {
   return (usePublicSejours() || []).map((sejour) => ({
-    href: `/sejours/${sejour.id}`,
+    href: sejourPath(sejour),
     label: sejour.name || sejour.id,
     sub: [formatAgesLabel(sejour.ageGroups), formatSessionsLabel(sejour.dates), formatHolidayZones(sessionsHolidayZones(sejour.dates))].filter(Boolean).join(" · "),
     image: sejour.heroImage || sejour.image || "/load.png",

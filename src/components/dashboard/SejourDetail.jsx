@@ -12,6 +12,7 @@ import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { isDatedStaySession, stayInOperations, stayVisibility } from "@/src/lib/stayLifecycle";
 import { assignSessionIds } from "@/src/lib/sessionCatalog";
+import { sejourPath, slugify } from "@/src/lib/sejourUrls";
 import { updateSessionResource } from "@/src/lib/sessionOperationsClient";
 import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
 
@@ -375,6 +376,8 @@ export default function SejourDetail({ sejourId }) {
     const payload = {
       ...extra,
       name: form.name.trim() || "Séjour",
+      // L'adresse publique est fixée au premier enregistrement : renommer la fiche ne casse pas les liens.
+      slug: slugify(extra.slug) || slugify(stay?.slug) || slugify(form.name.trim() || "Séjour"),
       heroSubtitle: form.heroSubtitle,
       heroImage: form.heroImage,
       environment: form.environment,
@@ -496,6 +499,7 @@ export default function SejourDetail({ sejourId }) {
           <p className="dash-muted">
             {({ online: "En ligne", offline: "Hors ligne", archived: "Archivé", draft: "Brouillon" })[visibility]}
             {inOperations && " · En préparation opérationnelle"}
+            {!isNew && (form.name || stay?.slug) && <> · <a href={sejourPath({ ...stay, name: form.name })} target="_blank" rel="noreferrer" className="underline underline-offset-2">colocrew.com{sejourPath({ ...stay, name: form.name })}</a></>}
           </p>
         </div>
         <div className="dash-row-actions">

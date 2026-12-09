@@ -22,6 +22,7 @@ import {
 } from "react-icons/fa";
 import { GiWaveSurfer, GiMountainCave } from "react-icons/gi";
 import { SiTiktok } from "react-icons/si";
+import { sejourPath } from "@/src/lib/sejourUrls";
 
 export default function MyCreativeSurfCampPage() {
   // Références pour les vidéos desktop et mobile
@@ -500,7 +501,7 @@ export default function MyCreativeSurfCampPage() {
                 return (
                   <Link
                     key={sejourItem.id}
-                    href={`/sejours/${sejourItem.slug || sejourItem.id}`}
+                    href={sejourPath(sejourItem)}
                     className="group block"
                   >
                     <div className="bg-white m-6 rounded shadow overflow-hidden relative transform transition duration-300 hover:scale-102">

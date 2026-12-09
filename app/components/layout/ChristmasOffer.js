@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { FaArrowRight, FaCheck, FaRegCopy, FaTimes } from "react-icons/fa";
 import { PROMO_CAMPAIGN, findPromoCode, promoCampaignActive, rememberPromoCode } from "@/src/lib/promoCodes";
 import { formatAgesLabel, formatSessionsLabel, usePublicSejours } from "@/src/lib/usePublicSejours";
+import { sejourPath } from "@/src/lib/sejourUrls";
 
 export const OPEN_OFFER_EVENT = "colocrew:open-offer";
 
@@ -150,7 +151,7 @@ export default function ChristmasOffer() {
           </div>
 
           {featured && (
-            <Link href={`/sejours/${featured.id}`} onClick={choose}
+            <Link href={sejourPath(featured)} onClick={choose}
               className="group flex items-center justify-between gap-3 rounded-2xl border border-[#f1e8ef] px-4 py-3 transition hover:border-[#e0c9d6] hover:bg-[#fdf6f9]">
               <span className="min-w-0">
                 <span className="block text-[0.68rem] font-bold uppercase tracking-[0.12em] text-[#8a7a99]">Le séjour de cet hiver</span>
@@ -167,7 +168,7 @@ export default function ChristmasOffer() {
               <ul className="divide-y divide-[#f1e8ef] overflow-hidden rounded-2xl border border-[#f1e8ef]">
                 {list.map((sejour) => (
                   <li key={sejour.id}>
-                    <Link href={`/sejours/${sejour.id}`} onClick={choose}
+                    <Link href={sejourPath(sejour)} onClick={choose}
                       className="group flex items-center justify-between gap-3 px-4 py-2.5 transition hover:bg-[#fdf6f9]">
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-bold text-[#24173D] group-hover:text-[#B8336A]">{sejour.name || sejour.id}</span>
@@ -182,7 +183,7 @@ export default function ChristmasOffer() {
           )}
 
           <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Link href={featured ? `/sejours/${featured.id}` : "/sejours"} onClick={choose}
+            <Link href={featured ? sejourPath(featured) : "/sejours"} onClick={choose}
               className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#B8336A] px-6 text-sm font-bold text-white shadow-sm transition hover:bg-[#9c2a59]">
               {featured ? "Réserver ce séjour" : "Voir tous les séjours"} <FaArrowRight aria-hidden="true" className="text-xs" />
             </Link>
