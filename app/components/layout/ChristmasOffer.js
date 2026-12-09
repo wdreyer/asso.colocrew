@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FaArrowRight, FaCheck, FaRegCopy, FaTimes } from "react-icons/fa";
 import { PROMO_CAMPAIGN, findPromoCode, promoCampaignActive, rememberPromoCode } from "@/src/lib/promoCodes";
-import { formatSessionsLabel, usePublicSejours } from "@/src/lib/usePublicSejours";
+import { formatAgesLabel, formatSessionsLabel, usePublicSejours } from "@/src/lib/usePublicSejours";
 
 export const OPEN_OFFER_EVENT = "colocrew:open-offer";
 
@@ -99,6 +99,8 @@ export default function ChristmasOffer() {
     }
   };
   const list = (sejours || []).slice(0, 3);
+  // Un seul séjour en ligne : l'offre mène droit à sa page, où se trouve la réservation.
+  const featured = list.length === 1 ? list[0] : null;
 
   return (
     <div className="cc-backdrop fixed inset-0 z-[1000] flex items-end justify-center bg-[#1b1230]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-6"
@@ -147,7 +149,19 @@ export default function ChristmasOffer() {
             </button>
           </div>
 
-          {list.length > 0 && (
+          {featured && (
+            <Link href={`/sejours/${featured.id}`} onClick={choose}
+              className="group flex items-center justify-between gap-3 rounded-2xl border border-[#f1e8ef] px-4 py-3 transition hover:border-[#e0c9d6] hover:bg-[#fdf6f9]">
+              <span className="min-w-0">
+                <span className="block text-[0.68rem] font-bold uppercase tracking-[0.12em] text-[#8a7a99]">Le séjour de cet hiver</span>
+                <span className="block truncate text-base font-bold text-[#24173D] group-hover:text-[#B8336A]">{featured.name || featured.id}</span>
+                <span className="block truncate text-xs text-[#8a7a99]">{[formatSessionsLabel(featured.dates), formatAgesLabel(featured.ageGroups)].filter(Boolean).join(" · ")}</span>
+              </span>
+              <FaArrowRight aria-hidden="true" className="shrink-0 text-xs text-[#B8336A] transition group-hover:translate-x-1" />
+            </Link>
+          )}
+
+          {list.length > 1 && (
             <div>
               <p className="mb-1.5 text-xs font-semibold text-[#8a7a99]">Choisissez un séjour, le code sera ajouté à votre réservation :</p>
               <ul className="divide-y divide-[#f1e8ef] overflow-hidden rounded-2xl border border-[#f1e8ef]">
@@ -168,9 +182,9 @@ export default function ChristmasOffer() {
           )}
 
           <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Link href="/sejours" onClick={choose}
+            <Link href={featured ? `/sejours/${featured.id}` : "/sejours"} onClick={choose}
               className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#B8336A] px-6 text-sm font-bold text-white shadow-sm transition hover:bg-[#9c2a59]">
-              Voir tous les séjours <FaArrowRight aria-hidden="true" className="text-xs" />
+              {featured ? "Réserver ce séjour" : "Voir tous les séjours"} <FaArrowRight aria-hidden="true" className="text-xs" />
             </Link>
             <button type="button" onClick={close} className="text-sm font-semibold text-[#8a7a99] underline-offset-2 hover:text-[#24173D] hover:underline">Plus tard</button>
           </div>
