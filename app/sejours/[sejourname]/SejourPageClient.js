@@ -11,6 +11,7 @@ import { findSejourByPath, sejourPath } from "@/src/lib/sejourUrls";
 
 import GenericSejour from "@/app/components/sejour/GenericSejour";
 import SejourTabs from "@/app/components/sejour/SejourTabs";
+import SejourSections from "@/app/components/sejour/SejourSections";
 import BottomReservationBar from "@/app/components/sejour/BottomReservationBar";
 import Spinner from "@/app/components/layout/Spinner";
 
@@ -75,6 +76,12 @@ function defaultSelection(data) {
 export default function SejourPageClient({ initialSejour = null }) {
   const { sejourname } = useParams();
   const router = useRouter();
+  // Ancienne mise en page à onglets, gardée sous la main : ?mise-en-page=onglets
+  const [useTabsLayout, setUseTabsLayout] = useState(false);
+  useEffect(() => {
+    setUseTabsLayout(new URLSearchParams(window.location.search).get("mise-en-page") === "onglets");
+  }, []);
+  const SejourContent = useTabsLayout ? SejourTabs : SejourSections;
   const [initial] = useState(() => (initialSejour ? defaultSelection(prepareSejour(initialSejour.id, initialSejour)) : null));
 
   const [sejour, setSejour] = useState(() => (initialSejour ? prepareSejour(initialSejour.id, initialSejour) : null));
@@ -271,7 +278,7 @@ export default function SejourPageClient({ initialSejour = null }) {
   return (
     <section className="relative bg-white">
       <GenericSejour sejourData={sejour} reservationPrice={basePriceRange} feedback={feedback} />
-      <SejourTabs
+      <SejourContent
         sejour={sejour}
         feedback={feedback}
         sections={sejour.sections || []}
