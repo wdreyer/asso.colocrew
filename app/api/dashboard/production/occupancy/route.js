@@ -9,6 +9,7 @@ import { loadProductionPlans } from "@/src/lib/serverProductionPlans";
 import { sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { buildSessionCatalog } from "@/src/lib/sessionCatalog";
 import { sessionBudgetRef } from "@/src/lib/serverBudgetProjection";
+import { loadSessionBudget, sessionReceipts } from "@/src/lib/serverSessionBudget";
 import { isDirectionBudgetPost } from "@/src/lib/sessionOperations";
 
 /**
@@ -44,16 +45,22 @@ export async function GET(request) {
 
     const counts = await Promise.all(sessions.map(async (session) => {
       const budgetRef = sessionBudgetRef(db, session);
-      const [bookings, budgetDoc, expenses] = await Promise.all([
+      const stay = catalogStays.find((item) => item.id === session.sejourId);
+      const [allBookings, budgetData, expenses, incomes] = await Promise.all([
         sessionFamilyBookings({ db, session, getCatalog: () => catalog }, {
-          statuses: ["validated", "waitlist"], includeArchived: false, withMoney: true,
+          statuses: ["validated", "waitlist", "pending"], includeArchived: false, withMoney: true,
         }),
-        budgetRef.get(),
+        // Montants à jour du plan, sans rien enregistrer depuis ce tableau de suivi.
+        loadSessionBudget({ db, session, productionPlanId: stay?.productionPlanId, archived: false }, { plans, write: false }),
         budgetRef.collection("expenses").select("amountCents", "status", "postId").get(),
+        budgetRef.collection("incomes").select("amountCents", "status", "date", "label").get(),
       ]);
+      // Argent reçu pour la session, tous payeurs confondus (familles, aides, autres recettes).
+      const received = sessionReceipts(allBookings, incomes.docs.map((entry) => ({ id: entry.id, ...entry.data() }))).totalCents / 100;
+      const bookings = allBookings.filter((entry) => normalizeReservationStatus(entry.get("status")) !== "pending");
       // Budget de la session : montant accordé aux postes et dépenses engagées (hors refusées ou annulées),
       // en tout et pour l'enveloppe de la direction.
-      const posts = budgetDoc.data()?.posts || [];
+      const { posts } = budgetData;
       const directionPosts = new Set(posts.filter(isDirectionBudgetPost).map((post) => post.id));
       const budget = { allocated: 0, spent: 0, direction: { allocated: 0, spent: 0 } };
       for (const post of posts) {
@@ -89,7 +96,7 @@ export async function GET(request) {
       }
       sales.stay = Math.round(sales.stay * 100) / 100;
       sales.transport = Math.round(sales.transport * 100) / 100;
-      return [session.id, { ...totals, sales, budget }];
+      return [session.id, { ...totals, sales, budget, received }];
     }));
     return sessionJson({ counts: Object.fromEntries(counts) });
   } catch (error) {

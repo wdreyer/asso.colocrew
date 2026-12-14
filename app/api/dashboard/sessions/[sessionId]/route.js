@@ -8,6 +8,7 @@ import { sessionFamilyBookings } from "@/src/lib/serverChildDocuments";
 import { readSessionContext, sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { sessionContractEntries } from "@/src/lib/serverSessionAssignments";
 import { sessionBudgetRef } from "@/src/lib/serverBudgetProjection";
+import { loadSessionBudget } from "@/src/lib/serverSessionBudget";
 import { budgetSummary, CHILD_DOCUMENT_ACCESS, isDirectionAssignment, isDirectionBudgetPost, SESSION_BUDGET_ACCESS } from "@/src/lib/sessionOperations";
 
 // Enfants confirmés seulement, comme dans l'espace direction : les demandes en cours restent dans Réservations.
@@ -45,10 +46,10 @@ async function teamFor(access) {
 async function budgetFor(access) {
   const ref = sessionBudgetRef(access.db, access.session);
   const [budget, expenses] = await Promise.all([
-    ref.get(),
+    loadSessionBudget(access),
     ref.collection("expenses").select("amountCents", "postId", "status").get(),
   ]);
-  const posts = budget.data()?.posts || [];
+  const { posts } = budget;
   const records = expenses.docs.map((entry) => entry.data());
   const direction = budgetSummary(posts.filter(isDirectionBudgetPost), records).total;
   const office = budgetSummary(posts.filter((post) => !isDirectionBudgetPost(post)), records).total;

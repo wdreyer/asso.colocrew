@@ -50,12 +50,26 @@ function salesLabel(session, count, loading) {
   if (!session) return <span className="text-[#6b5c7b]">—</span>;
   const sales = count?.sales;
   if (!sales) return <span className="text-xs text-[#6b5c7b]">{loading ? "Chargement…" : "—"}</span>;
-  if (!sales.priced && !sales.unpriced) return <span className="text-xs text-[#6b5c7b]">Aucune inscription validée</span>;
+  const received = Number(count?.received) || 0;
+  const spent = Number(count?.budget?.spent) || 0;
+  // Trésorerie de la session : argent reçu (tous payeurs) et dépensé, même sans inscription validée.
+  const cash = (received > 0 || spent > 0) && (
+    <>
+      <dt className="mt-1 border-t border-[#eee6f3] pt-1">Reçu</dt><dd className="mt-1 border-t border-[#eee6f3] pt-1 text-right font-bold text-[#15803d]">{currency(received)}</dd>
+      <dt>Dépensé</dt><dd className="text-right font-bold text-[#24173D]">{currency(spent)}</dd>
+      <dt>Solde</dt><dd className={"text-right font-bold " + (received - spent < 0 ? "text-red-700" : "text-[#15803d]")}>{currency(received - spent)}</dd>
+    </>
+  );
+  if (!sales.priced && !sales.unpriced) {
+    return cash ? <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-xs tabular-nums text-[#514361]"><dd className="col-span-2 text-[#6b5c7b]">Aucune inscription validée</dd>{cash}</dl>
+      : <span className="text-xs text-[#6b5c7b]">Aucune inscription validée</span>;
+  }
   return (
     <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-xs tabular-nums text-[#514361]">
       <dt>Séjour</dt><dd className="text-right font-bold text-[#24173D]">{currency(sales.stay)}</dd>
       <dt>Transport</dt><dd className="text-right font-bold text-[#24173D]">{currency(sales.transport)}</dd>
       {sales.unpriced > 0 && <dd className="col-span-2 text-[#b45309]">{sales.unpriced} dossier{sales.unpriced > 1 ? "s" : ""} sans devis</dd>}
+      {cash}
     </dl>
   );
 }
@@ -177,7 +191,7 @@ export default function ProductionStayTracking({ plans, staysByPlan, catalog, ca
               <th scope="col" className={heading}>Session</th>
               <th scope="col" className={heading}>Vente</th>
               <th scope="col" className={heading}>Remplissage</th>
-              <th scope="col" className={heading}>Ventes validées</th>
+              <th scope="col" className={heading}>Ventes et trésorerie</th>
               <th scope="col" className={heading}>Opérationnel</th>
             </tr>
           </thead>

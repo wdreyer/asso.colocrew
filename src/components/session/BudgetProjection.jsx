@@ -18,9 +18,11 @@ export default function BudgetProjection({ projection }) {
         <p className="flex flex-wrap gap-x-2 gap-y-1 rounded-lg bg-[#f7eff6] px-3 py-2 text-sm font-bold text-[#603156]">
           <span>{countLabel(confirmed, "enfant confirmé", "enfants confirmés")}</span>
           <span aria-hidden="true">+</span>
-          <span>{countLabel(assignedAdults, "adulte affecté", "adultes affectés")}</span>
-          <span aria-hidden="true">=</span>
-          <span>{countLabel(people, "personne")}</span>
+          {model?.staffFromPlan ? <span>{countLabel(model.currentStaff, "adulte")} selon le taux d’encadrement du plan (aucun adulte affecté)</span> : <>
+            <span>{countLabel(assignedAdults, "adulte affecté", "adultes affectés")}</span>
+            <span aria-hidden="true">=</span>
+            <span>{countLabel(people, "personne")}</span>
+          </>}
         </p>
       </div>
       {model ? (

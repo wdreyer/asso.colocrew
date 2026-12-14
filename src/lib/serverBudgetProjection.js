@@ -58,42 +58,115 @@ function sessionStaffing(session, entries) {
   return staffing;
 }
 
-export async function sessionBudgetProjection(access, assignments = sessionContractEntries(access)) {
-  const { db, session, productionPlanId } = access;
-  const [bookings, plans, entries] = await Promise.all([
-    sessionFamilyBookings(access, { includeArchived: access.archived }),
-    loadProductionPlans(db),
-    assignments,
-  ]);
-  const confirmed = confirmedChildCount(bookings);
-  const staffing = sessionStaffing(session, entries);
-  const attendance = { confirmed, assignedAdults: staffing.count, people: confirmed + staffing.count };
+/** Plan de Production d'une session : celui de la fiche séjour, sinon le seul plan lié à cette date. */
+export function findSessionPlan(plans, session, productionPlanId) {
   const datedPlans = plans
     .filter((plan) => Array.isArray(plan?.sessions) && plan.sessions.some((date) => String(date?.startDate || "").slice(0, 10) === session.startDate));
   const keyedPlan = datedPlans.find((plan) => productionPlanId && plan.id === productionPlanId
     && (!plan.linkedStayId || plan.linkedStayId === session.sejourId));
   const linked = datedPlans.filter((plan) => plan.linkedStayId === session.sejourId);
-  const input = keyedPlan || (linked.length === 1 ? linked[0] : null);
+  return keyedPlan || (linked.length === 1 ? linked[0] : null);
+}
+
+/** Référence stable de chaque ligne de dépense d'un plan, partagée par le budget et le prévisionnel. */
+export function productionLineKeys(plan, rows) {
+  const counts = new Map();
+  return rows.map((line) => {
+    const name = JSON.stringify([plan.id, line.key || [line.label, line.category, line.unit]]);
+    const duplicate = (counts.get(name) || 0) + 1;
+    counts.set(name, duplicate);
+    return createHash("sha256").update(name + ":" + duplicate).digest("hex").slice(0, 24);
+  });
+}
+
+const cents = (amount) => Math.round(amount * 100);
+
+/**
+ * Montants du budget calculés depuis le plan. Avant la clôture des ventes : l'effectif prévu du plan.
+ * Après : l'effectif final enregistré à la clôture (enfants validés, équipe affectée sinon celle du plan).
+ */
+export function sessionBudgetBasis({ session, productionPlanId }, plans, closure = null) {
+  const input = findSessionPlan(plans, session, productionPlanId);
+  if (!input) return null;
+  const plan = normalizeProductionPlan(input);
+  const week = plan.sessions.find((date) => date.startDate === session.startDate);
+  const result = closure
+    ? computeProduction(plan, {
+      childCount: Number(closure.childCount) || 0,
+      days: session.days,
+      staffing: closure.staffing?.count > 0 ? closure.staffing : undefined,
+      expenseOverrides: week?.expenseOverrides,
+    })
+    : computeProductionSession(plan, week);
+  const keys = productionLineKeys(plan, result.allExpenseRows);
+  return {
+    name: plan.name,
+    source: closure ? "final" : "plan",
+    childCount: result.childCount,
+    staffCount: result.staffCount,
+    lines: result.allExpenseRows.map((line, index) => ({
+      key: keys[index], label: line.label, category: line.category || "", paidBy: line.paidBy, cents: cents(line.total), formula: line.formula,
+    })),
+  };
+}
+
+export { sessionStaffing };
+
+/**
+ * Dépenses du plan pour un nombre d'enfants choisi (ex. 20 et 32) : l'équipe suit le taux
+ * d'encadrement du plan. Chaque ligne est rangée sous sa référence de budget.
+ */
+export function sessionBudgetScenarios({ session, productionPlanId }, plans, counts) {
+  const input = findSessionPlan(plans, session, productionPlanId);
+  if (!input) return [];
+  const plan = normalizeProductionPlan(input);
+  const week = plan.sessions.find((date) => date.startDate === session.startDate);
+  return counts.map((childCount) => {
+    const result = computeProduction(plan, { childCount, days: session.days, expenseOverrides: week?.expenseOverrides });
+    const keys = productionLineKeys(plan, result.allExpenseRows);
+    return {
+      childCount, staffCount: result.staffCount, totalCents: cents(result.totalExpenses), revenueCents: cents(result.revenue),
+      lines: Object.fromEntries(keys.map((key, index) => [key, cents(result.allExpenseRows[index].total)])),
+    };
+  });
+}
+
+/** Effectifs proposés pour la prévision quand rien n'est encore choisi : 20 enfants et la capacité du plan. */
+export function defaultScenarioCounts({ session, productionPlanId }, plans) {
+  const input = findSessionPlan(plans, session, productionPlanId);
+  const count = Number(input?.maxChildren) || Number(input?.childCount) || 0;
+  if (count <= 0) return [];
+  return count > 20 ? [20, count] : [count];
+}
+
+export async function sessionBudgetProjection(access, assignments = sessionContractEntries(access), loadedPlans = null) {
+  const { db, session, productionPlanId } = access;
+  const [bookings, plans, entries] = await Promise.all([
+    sessionFamilyBookings(access, { includeArchived: access.archived }),
+    loadedPlans || loadProductionPlans(db),
+    assignments,
+  ]);
+  const confirmed = confirmedChildCount(bookings);
+  const staffing = sessionStaffing(session, entries);
+  const attendance = { confirmed, assignedAdults: staffing.count, people: confirmed + staffing.count };
+  const input = findSessionPlan(plans, session, productionPlanId);
   if (!input) return { ...attendance, model: null };
 
   const plan = normalizeProductionPlan(input);
   const week = plan.sessions.find((date) => date.startDate === session.startDate);
   const planned = computeProductionSession(plan, week);
+  // Sans équipe affectée, l'équipe suit le taux d'encadrement du plan pour ces enfants validés.
   const current = computeProduction(plan, {
     childCount: confirmed,
     days: session.days,
-    staffing,
+    staffing: staffing.count > 0 ? staffing : undefined,
     expenseOverrides: week.expenseOverrides,
   });
-  const cents = (amount) => Math.round(amount * 100);
   const perChild = (amount) => confirmed > 0 ? Math.round(cents(amount) / confirmed) : null;
-  const counts = new Map();
+  const keys = productionLineKeys(plan, current.allExpenseRows);
   const lines = current.allExpenseRows.map((line, index) => {
-    const name = JSON.stringify([plan.id, line.key || [line.label, line.category, line.unit]]);
-    const duplicate = (counts.get(name) || 0) + 1;
-    counts.set(name, duplicate);
     return {
-      key: createHash("sha256").update(name + ":" + duplicate).digest("hex").slice(0, 24),
+      key: keys[index],
       label: line.label,
       paidBy: line.paidBy,
       formula: line.formula,
@@ -112,6 +185,8 @@ export async function sessionBudgetProjection(access, assignments = sessionContr
       plannedStaff: planned.staffCount,
       plannedTotalCents: cents(planned.totalExpenses),
       totalCents: cents(current.totalExpenses),
+      currentStaff: current.staffCount,
+      staffFromPlan: staffing.count === 0,
       directionCents: cents(current.directionExpenses),
       plannedDirectionCents: cents(planned.directionExpenses),
       perChildCents: perChild(current.totalExpenses),
