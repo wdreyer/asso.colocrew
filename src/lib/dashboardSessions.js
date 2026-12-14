@@ -8,6 +8,7 @@ export const SESSION_DASHBOARD_TABS = [
   { key: "equipe", label: "Équipe", section: "hr" },
   { key: "deroule", label: "Déroulé", section: "dayPlans" },
   { key: "budget", label: "Budget", section: SESSION_BUDGET_ACCESS },
+  { key: "transport", label: "Transport", section: SESSION_BUDGET_ACCESS },
   { key: "pieces", label: "Pièces des enfants", section: CHILD_DOCUMENT_ACCESS },
   { key: "convoyages", label: "Convoyages", section: "transport" },
 ];

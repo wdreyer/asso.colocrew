@@ -16,6 +16,7 @@ const loading = () => <Loader />;
 const DayPlans = dynamic(() => import("@/src/components/dashboard/DayPlans"), { loading });
 const SessionBudget = dynamic(() => import("@/src/components/session/SessionBudget"), { loading });
 const SessionDocuments = dynamic(() => import("@/src/components/session/SessionChildDocuments"), { loading });
+const SessionTransport = dynamic(() => import("@/src/components/session/SessionTransport"), { loading });
 
 export default function DashboardSessionHub({ sessionId, tab, initialEdit, prepareFor }) {
   const catalog = useSessionCatalog();
@@ -82,6 +83,7 @@ export default function DashboardSessionHub({ sessionId, tab, initialEdit, prepa
           tab === "budget" ? (
             <SessionBudget key={String(initialEdit) + "/" + prepareFor} url={endpoint + "budget?espace=bureau"} initialEdit={initialEdit} prepareFor={prepareFor} />
           ) : tab === "pieces" ? <SessionDocuments url={endpoint + "documents?espace=bureau"} /> :
+          tab === "transport" ? <SessionTransport url={endpoint + "transport?espace=bureau"} /> :
           <SessionOverview session={session} tab={tab} archived={archived} visibleTabs={visible} />}
       </div>
     </div>
