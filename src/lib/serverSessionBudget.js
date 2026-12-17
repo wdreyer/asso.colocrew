@@ -140,13 +140,22 @@ const toCents = (euros) => Math.round((Number(euros) || 0) * 100);
 export function sessionReceipts(bookings, incomes = []) {
   const received = [];
   let validatedChildren = 0;
+  // Ventes : ce que doivent les dossiers (familles et aides), que l'argent soit arrivé ou non.
+  const sales = { validatedCents: 0, validatedRemainingCents: 0, pendingCents: 0, pendingChildren: 0 };
   for (const entry of bookings) {
     const raw = entry.data();
     const status = normalizeReservationStatus(raw.status);
     if (status === "cancelled") continue;
-    if (status === "validated") validatedChildren += reservationChildCount(raw);
     const file = "Dossier " + (raw.numeroDeReservation || entry.id.slice(0, 8));
     const money = reservationMoney(raw);
+    if (status === "validated") {
+      validatedChildren += reservationChildCount(raw);
+      sales.validatedCents += toCents(money.total);
+      sales.validatedRemainingCents += toCents(money.remaining);
+    } else if (status === "pending") {
+      sales.pendingChildren += reservationChildCount(raw);
+      sales.pendingCents += toCents(money.total);
+    }
     const manual = readManualPayments(raw.payment).filter((payment) => !payment.cancelledAt);
     let manualCents = 0;
     for (const payment of manual) {
@@ -177,5 +186,5 @@ export function sessionReceipts(bookings, incomes = []) {
     });
   }
   received.sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.amountCents - a.amountCents);
-  return { validatedChildren, received, totalCents: received.reduce((sum, item) => sum + item.amountCents, 0) };
+  return { validatedChildren, sales, received, totalCents: received.reduce((sum, item) => sum + item.amountCents, 0) };
 }

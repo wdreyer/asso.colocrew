@@ -56,7 +56,7 @@ function EnvelopeCard({ title, payer, total }) {
 }
 
 /** Trésorerie du séjour : argent reçu moins argent dépensé. */
-function CashCard({ receivedCents, spentCents, children }) {
+function CashCard({ receivedCents, spentCents, children, sales }) {
   const balance = receivedCents - spentCents;
   return (
     <Card className="min-w-0 border-t-[3px] border-t-[#15803d]">
@@ -66,8 +66,13 @@ function CashCard({ receivedCents, spentCents, children }) {
       <dl className="mt-3 grid grid-cols-[auto_auto] justify-between gap-x-3 gap-y-0.5 text-sm text-[#514361]">
         <dt>Reçu</dt><dd className={"text-right font-bold text-[#15803d] " + money}>{formatBudgetAmount(receivedCents)}</dd>
         <dt>Dépensé</dt><dd className={"text-right font-bold " + money}>{formatBudgetAmount(spentCents)}</dd>
+        {sales && <>
+          <dt className="mt-1.5 border-t border-[#eee6f3] pt-1.5">Ventes validées</dt>
+          <dd className={"mt-1.5 border-t border-[#eee6f3] pt-1.5 text-right font-bold text-[#24173D] " + money}>{formatBudgetAmount(sales.validatedCents)}</dd>
+          <dt className="text-xs">dont à encaisser</dt><dd className={"text-right text-xs font-bold text-[#855609] " + money}>{formatBudgetAmount(sales.validatedRemainingCents)}</dd>
+        </>}
       </dl>
-      <p className="mt-1 text-xs text-[#6b5c7b]">{children} {children > 1 ? "enfants validés" : "enfant validé"}</p>
+      <p className="mt-1 text-xs text-[#6b5c7b]">{children} {children > 1 ? "enfants validés" : "enfant validé"}{sales?.pendingChildren > 0 && " · " + sales.pendingChildren + " en attente (" + formatBudgetAmount(sales.pendingCents) + ")"}</p>
     </Card>
   );
 }
@@ -526,7 +531,7 @@ export default function SessionBudget({ url, initialEdit = false, prepareFor = "
       )}
 
       <div className={"grid gap-3 " + (office ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-2")}>
-        {office && data.receipts && <CashCard receivedCents={data.receipts.totalCents} spentCents={total.spentCents} children={data.receipts.validatedChildren} />}
+        {office && data.receipts && <CashCard receivedCents={data.receipts.totalCents} spentCents={total.spentCents} children={data.receipts.validatedChildren} sales={data.receipts.sales} />}
         {groups.map((group) => <EnvelopeCard key={group.payer} title={office ? PAYERS[group.payer].label : "Enveloppe direction"} payer={group.payer} total={group.total} />)}
         <Spenders spenders={spenders} totalCents={total.spentCents} office={office} active={filters.person} onPick={(name) => showJournal({ person: name })} />
       </div>

@@ -71,7 +71,7 @@ function CancelIncome({ url, item, onChange }) {
 /** Argent reçu pour la session, quel que soit le payeur, et enfants validés. */
 export default function SessionReceipts({ url, receipts, canManage, onChange }) {
   const [adding, setAdding] = useState(false);
-  const { received, totalCents, validatedChildren } = receipts;
+  const { received, totalCents, validatedChildren, sales } = receipts;
   return (
     <Card className="!p-0" as="section">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
@@ -79,6 +79,7 @@ export default function SessionReceipts({ url, receipts, canManage, onChange }) 
           <h3 className="flex items-center gap-2 text-base font-bold"><FaHandHoldingUsd aria-hidden="true" className="text-[#15803d]" />Recettes</h3>
           <p className="text-sm text-[#6b5c7b]">
             <strong className="tabular-nums text-[#24173D]">{formatBudgetAmount(totalCents)}</strong> reçus · {validatedChildren} {validatedChildren > 1 ? "enfants validés" : "enfant validé"}
+            {sales && <> · <strong className="tabular-nums text-[#24173D]">{formatBudgetAmount(sales.validatedCents)}</strong> de ventes validées, dont {formatBudgetAmount(sales.validatedRemainingCents)} à encaisser</>}
           </p>
         </div>
         {canManage && !adding && (
