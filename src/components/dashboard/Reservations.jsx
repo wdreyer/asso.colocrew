@@ -29,6 +29,7 @@ import { siblingDiscountFactor } from "@/src/lib/pricing";
 import { CAF_EMAIL_TEXT, CAF_EMAIL_SLOT, escapeEmailHtml, renderReservationEmailContent } from "@/src/lib/reservationEmailContent";
 import { findPromoCode } from "@/src/lib/promoCodes";
 import { downloadParentsCsv } from "@/src/lib/parentContacts";
+import { downloadRegistrationDossier, reservationChildren } from "@/src/lib/registrationDossierPdf";
 import { DETAILED_REASONS, DISCOUNT_REASONS, FUNDER_KINDS, cafFieldsNeeded, calculateReservationQuote, discountLabel, funderLabel, quoteEmailVersion, quoteVersion, readFunders, readReservationQuote } from "@/src/lib/reservationQuote";
 import { FAMILY_FUNDER, reservationMoney } from "@/src/lib/reservationMoney";
 import { isArchivedRecord, seasonOfRecord, useSeasons } from "@/src/lib/seasons";
@@ -1834,9 +1835,34 @@ L'équipe ColoCrew`;
   };
 
   const isConvoc = docType === "convocation";
+  const dossierChildren = reservationChildren(item.raw);
+  const downloadDossier = async (index) => {
+    try {
+      await downloadRegistrationDossier(item.raw, index);
+    } catch (error) {
+      console.error(error);
+      showToast("Impossible de créer le dossier d’inscription", "error");
+    }
+  };
 
   return (
     <div className="rp-docs-tab">
+      {/* Dossier d'inscription pré-rempli avec les informations de la réservation */}
+      <div className="rp-doc-fields">
+        <div className="rp-doc-section-title">Dossier d’inscription pré-rempli</div>
+        {dossierChildren.length === 0 ? (
+          <p style={{ fontSize: 13, color: "var(--dash-muted)" }}>Aucun enfant dans cette réservation.</p>
+        ) : (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {dossierChildren.map((child, index) => (
+              <button key={index} type="button" className="dash-btn dash-btn-secondary" onClick={() => downloadDossier(index)}>
+                Télécharger le dossier{dossierChildren.length > 1 ? " de " + ([child.firstName, child.lastName].filter(Boolean).join(" ") || "l’enfant " + (index + 1)) : ""}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Doc type selector */}
       <div className="rp-doc-type-row">
         <button type="button" className={`rp-doc-type-btn${isConvoc ? " is-active" : ""}`} onClick={() => setDocType("convocation")}>

@@ -5,6 +5,7 @@ import { use, useEffect, useState } from "react";
 import Spinner from "@/app/components/layout/Spinner";
 import FamilyCafSection from "./FamilyCafSection";
 import FamilyDocumentsSection from "./FamilyDocumentsSection";
+import FamilyRegistrationDossier from "./FamilyRegistrationDossier";
 import { normalizeReservationStatus } from "@/src/lib/reservations";
 
 import {
@@ -221,7 +222,12 @@ export default function ReservationPage({ params }) {
           loadReservation(token).then((updated) => { if (updated) setReservation(updated); }).catch(() => {});
         }} />
 
-        {["pending", "validated"].includes(normalizeReservationStatus(status)) && <FamilyDocumentsSection key={"documents-" + token} token={token} />}
+        {["pending", "validated"].includes(normalizeReservationStatus(status)) && (
+          <>
+            <FamilyRegistrationDossier reservation={reservation} />
+            <FamilyDocumentsSection key={"documents-" + token} token={token} />
+          </>
+        )}
 
         {/* ── BLOC ACOMPTE ─────────────────────────────────────────────── */}
         {isWaitlisted && !isDepositPaid ? (
