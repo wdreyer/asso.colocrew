@@ -81,7 +81,7 @@ export async function GET(request) {
       budget.configured = posts.length > 0;
       const totals = { validated: 0, waitlist: 0 };
       // Ventes des inscriptions validées : séjour et transport séparés, pour la production.
-      const sales = { stay: 0, transport: 0, priced: 0, unpriced: 0, byCity: {} };
+      const sales = { stay: 0, transport: 0, priced: 0, pricedChildren: 0, averageStay: 0, unpriced: 0, byCity: {} };
       for (const entry of bookings) {
         const booking = entry.data();
         const status = normalizeReservationStatus(booking.status);
@@ -90,12 +90,15 @@ export async function GET(request) {
         const money = reservationMoney(booking);
         if (!money.priced) { sales.unpriced += 1; continue; }
         sales.priced += 1;
+        sales.pricedChildren += reservationChildCount(booking);
         sales.stay += money.stay;
         sales.transport += money.transport;
         if (money.transport > 0) addTransportByCity(sales.byCity, booking, money.transport);
       }
       sales.stay = Math.round(sales.stay * 100) / 100;
       sales.transport = Math.round(sales.transport * 100) / 100;
+      // Prix moyen d'un séjour vendu (après remise, sans le transport), par enfant validé avec devis.
+      sales.averageStay = sales.pricedChildren > 0 ? Math.round((sales.stay / sales.pricedChildren) * 100) / 100 : 0;
       return [session.id, { ...totals, sales, budget, received }];
     }));
     return sessionJson({ counts: Object.fromEntries(counts) });

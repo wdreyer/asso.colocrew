@@ -141,7 +141,8 @@ export function sessionReceipts(bookings, incomes = []) {
   const received = [];
   let validatedChildren = 0;
   // Ventes : ce que doivent les dossiers (familles et aides), que l'argent soit arrivé ou non.
-  const sales = { validatedCents: 0, validatedRemainingCents: 0, pendingCents: 0, pendingChildren: 0 };
+  // Prix moyen : prix du séjour après remise, sans le transport, des dossiers validés qui ont un devis.
+  const sales = { validatedCents: 0, validatedRemainingCents: 0, pendingCents: 0, pendingChildren: 0, stayCents: 0, stayChildren: 0, averageStayCents: 0 };
   for (const entry of bookings) {
     const raw = entry.data();
     const status = normalizeReservationStatus(raw.status);
@@ -152,6 +153,10 @@ export function sessionReceipts(bookings, incomes = []) {
       validatedChildren += reservationChildCount(raw);
       sales.validatedCents += toCents(money.total);
       sales.validatedRemainingCents += toCents(money.remaining);
+      if (money.priced) {
+        sales.stayCents += toCents(money.stay);
+        sales.stayChildren += reservationChildCount(raw);
+      }
     } else if (status === "pending") {
       sales.pendingChildren += reservationChildCount(raw);
       sales.pendingCents += toCents(money.total);
@@ -186,5 +191,6 @@ export function sessionReceipts(bookings, incomes = []) {
     });
   }
   received.sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.amountCents - a.amountCents);
+  sales.averageStayCents = sales.stayChildren > 0 ? Math.round(sales.stayCents / sales.stayChildren) : 0;
   return { validatedChildren, sales, received, totalCents: received.reduce((sum, item) => sum + item.amountCents, 0) };
 }

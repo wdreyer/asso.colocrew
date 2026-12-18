@@ -67,6 +67,7 @@ function salesLabel(session, count, loading) {
   return (
     <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-xs tabular-nums text-[#514361]">
       <dt>Séjour</dt><dd className="text-right font-bold text-[#24173D]">{currency(sales.stay)}</dd>
+      {sales.averageStay > 0 && <><dt title="Prix du séjour après remise, sans le transport, par enfant validé">Prix moyen</dt><dd className="text-right font-bold text-[#24173D]">{currency(sales.averageStay)}</dd></>}
       <dt>Transport</dt><dd className="text-right font-bold text-[#24173D]">{currency(sales.transport)}</dd>
       {sales.unpriced > 0 && <dd className="col-span-2 text-[#b45309]">{sales.unpriced} dossier{sales.unpriced > 1 ? "s" : ""} sans devis</dd>}
       {cash}

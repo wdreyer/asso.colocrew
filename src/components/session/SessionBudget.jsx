@@ -70,6 +70,10 @@ function CashCard({ receivedCents, spentCents, children, sales }) {
           <dt className="mt-1.5 border-t border-[#eee6f3] pt-1.5">Ventes validées</dt>
           <dd className={"mt-1.5 border-t border-[#eee6f3] pt-1.5 text-right font-bold text-[#24173D] " + money}>{formatBudgetAmount(sales.validatedCents)}</dd>
           <dt className="text-xs">dont à encaisser</dt><dd className={"text-right text-xs font-bold text-[#855609] " + money}>{formatBudgetAmount(sales.validatedRemainingCents)}</dd>
+          {sales.averageStayCents > 0 && <>
+            <dt className="text-xs" title="Prix du séjour après remise, sans le transport, par enfant validé">Prix moyen séjour</dt>
+            <dd className={"text-right text-xs font-bold text-[#24173D] " + money}>{formatBudgetAmount(sales.averageStayCents)}</dd>
+          </>}
         </>}
       </dl>
       <p className="mt-1 text-xs text-[#6b5c7b]">{children} {children > 1 ? "enfants validés" : "enfant validé"}{sales?.pendingChildren > 0 && " · " + sales.pendingChildren + " en attente (" + formatBudgetAmount(sales.pendingCents) + ")"}</p>
