@@ -6,7 +6,8 @@ import { useStaffData } from "@/src/components/espace/StaffDataContext";
 import DayPlanViewer from "@/src/components/espace/DayPlanViewer";
 import { teamForSession } from "@/src/components/espace/team";
 import { directionSession } from "@/src/lib/sessionOperations";
-import { Badge, buttonSecondary, EmptyState, Loader, PageHeader } from "@/src/components/espace/ui";
+import { DirectionSessionLinks } from "@/src/components/espace/DirectionSessionPages";
+import { Badge, EmptyState, Loader, PageHeader } from "@/src/components/espace/ui";
 
 /** Day plans of one of the member's sessions (any season: also reached from the history). */
 export default function SessionPlanningPage() {
@@ -28,13 +29,7 @@ export default function SessionPlanningPage() {
               {contract.archived && <Badge>Archivé</Badge>}
             </span>
           </PageHeader>
-          {canManageSession && (
-            <nav className="mb-5 flex flex-wrap gap-2" aria-label="Liens de la session">
-              <Link href={"/espace-equipe/planning/" + encodeURIComponent(contractId) + "/budget"} className={buttonSecondary}>Budget du séjour</Link>
-              <Link href={"/espace-equipe/planning/" + encodeURIComponent(contractId) + "/pieces"} className={buttonSecondary}>Pièces des enfants</Link>
-              <Link href={"/espace-equipe/planning/" + encodeURIComponent(contractId) + "/transport"} className={buttonSecondary}>Enfants par ville</Link>
-            </nav>
-          )}
+          {canManageSession && <DirectionSessionLinks base={"/espace-equipe/planning/" + encodeURIComponent(contractId)} />}
           {/* Mêmes props que <DayPlans readOnly sessionId team /> du tableau de bord : on pourra
               le brancher ici sans lire les contrats (ni les salaires) des collègues. */}
           <DayPlanViewer

@@ -63,7 +63,19 @@ export async function requireSessionAccess(request, sessionId, section) {
 
   const staff = account.data();
   const office = admin.exists || effectiveDashboardSections(staff).includes(section);
-  const portal = new URL(request.url).searchParams.get("espace") === "equipe";
+  const query = new URL(request.url).searchParams;
+  const actor = { uid: user.uid, name: [staff?.firstName, staff?.lastName].filter(Boolean).join(" ") || user.name || user.email || "Bureau" };
+
+  // Aperçu « vue direction » : le bureau lit la session exactement comme sa direction, sans rien modifier.
+  if (query.get("apercu") === "direction") {
+    if (!office) throw sessionError("Aperçu réservé au bureau.", 403);
+    if (request.method !== "GET") throw sessionError("Aperçu de la vue direction : lecture seule.", 403);
+    const context = await readSessionContext(db, sessionId);
+    if (context.archived) throw sessionError("Cette session est archivée.", 403);
+    return { db, ...context, office: false, direction: true, preview: true, actor };
+  }
+
+  const portal = query.get("espace") === "equipe";
   if ((!office || portal) && (staff?.status !== "approved" || !staff.memberId)) {
     throw sessionError("Votre compte ne dispose pas de cet accès.", 403);
   }
@@ -85,7 +97,6 @@ export async function requireSessionAccess(request, sessionId, section) {
   }
 
   return {
-    db, ...context, office: office && !portal, direction,
-    actor: { uid: user.uid, name: [staff?.firstName, staff?.lastName].filter(Boolean).join(" ") || user.name || user.email || "Bureau" },
+    db, ...context, office: office && !portal, direction, preview: false, actor,
   };
 }

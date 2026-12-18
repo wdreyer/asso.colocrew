@@ -15,6 +15,13 @@ export const SESSION_DASHBOARD_TABS = [
 
 export const SESSION_DASHBOARD_SECTIONS = SESSION_DASHBOARD_TABS.map((tab) => tab.section).filter(Boolean);
 
+/** Aperçu « vue direction » d'une session : l'espace équipe de sa direction, en lecture seule. */
+export const DIRECTION_PREVIEW_SECTIONS = [SESSION_BUDGET_ACCESS, CHILD_DOCUMENT_ACCESS, "dayPlans"];
+
+export function directionPreviewHref(sessionId) {
+  return "/espace-equipe/apercu-direction/" + encodeURIComponent(sessionId);
+}
+
 export function sessionDashboardHref(sessionId, tab = "") {
   return SESSION_DASHBOARD_PATH + "/" + encodeURIComponent(sessionId) + (tab ? "/" + tab : "");
 }

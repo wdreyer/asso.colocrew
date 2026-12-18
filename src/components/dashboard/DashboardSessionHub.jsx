@@ -3,12 +3,14 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { FaArrowLeft, FaCalendarAlt, FaMapMarkerAlt } from "react-icons/fa";
+import { FaArrowLeft, FaCalendarAlt, FaEye, FaMapMarkerAlt } from "react-icons/fa";
 import { Badge, EmptyState, Loader } from "@/src/components/espace/ui";
 import { useAuth } from "@/src/contexts/AuthContext";
 import { useSeasons } from "@/src/lib/seasons";
 import { formatDateRange, useSessionCatalog } from "@/src/lib/sessions";
-import { SESSION_DASHBOARD_PATH, SESSION_DASHBOARD_TABS, operationalSessionStatus, sessionDashboardHref } from "@/src/lib/dashboardSessions";
+import {
+  DIRECTION_PREVIEW_SECTIONS, SESSION_DASHBOARD_PATH, SESSION_DASHBOARD_TABS, directionPreviewHref, operationalSessionStatus, sessionDashboardHref,
+} from "@/src/lib/dashboardSessions";
 import { todayIso } from "@/src/components/espace/format";
 import SessionOverview from "./SessionOverview";
 
@@ -30,6 +32,7 @@ export default function DashboardSessionHub({ sessionId, tab, initialEdit, prepa
   const status = operationalSessionStatus(session, todayIso(), archived);
   const stay = catalog.sejours.find((entry) => entry.id === session.sejourId);
   const location = typeof stay?.location === "string" ? stay.location : "";
+  const previewAllowed = isAdmin || DIRECTION_PREVIEW_SECTIONS.some((section) => sections.includes(section));
   const visible = SESSION_DASHBOARD_TABS.filter((item) => !item.section || isAdmin || sections.includes(item.section));
   const encoded = encodeURIComponent(sessionId);
   const endpoint = "/api/sessions/" + encoded + "/";
@@ -51,7 +54,16 @@ export default function DashboardSessionHub({ sessionId, tab, initialEdit, prepa
                 {location && <span className="flex items-center gap-2"><FaMapMarkerAlt aria-hidden="true" className="text-[#9c2a59]" /> {location}</span>}
               </p>
             </div>
-            <Badge tone={status.tone}>{status.label}</Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              {!archived && previewAllowed && (
+                <Link href={directionPreviewHref(sessionId)} target="_blank" rel="noopener"
+                  title="Ce que voit la direction de cette session dans son espace équipe, en lecture seule"
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#e6dced] bg-white px-3 py-1.5 text-sm font-bold text-[#9c2a59] hover:border-[#ba84ab]">
+                  <FaEye aria-hidden="true" className="size-3.5" /> Vue direction
+                </Link>
+              )}
+              <Badge tone={status.tone}>{status.label}</Badge>
+            </div>
           </div>
           {otherSessions.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#eee6f3] pt-3 text-sm">

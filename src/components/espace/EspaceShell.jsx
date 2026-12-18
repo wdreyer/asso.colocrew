@@ -37,41 +37,62 @@ function Icon({ path, className = "h-5 w-5" }) {
   );
 }
 
-export default function EspaceShell({ children }) {
+/** Onglet de l'aperçu : même allure, sans navigation (le bureau n'a pas d'espace équipe à lui). */
+function InertTab({ href, onClick, children, ...props }) {
+  return <span {...props} aria-disabled="true" title="Navigation désactivée dans l’aperçu">{children}</span>;
+}
+
+/**
+ * `preview` ({ label, backHref }) : aperçu « vue direction » ouvert depuis le dashboard. Le cadre et les
+ * onglets restent ceux de l'espace équipe, « Mes séjours » actif, sans navigation.
+ */
+export default function EspaceShell({ children, preview = null }) {
   const pathname = usePathname() || BASE;
   const { member, account, signOut } = useStaffAuth();
   const [moreOpen, setMoreOpen] = useState(false);
   const hasDashboard = effectiveDashboardSections(account).length > 0;
   const name = personName(member) || personName(account);
-  const moreActive = MOBILE_MORE.some((tab) => isActive(pathname, tab.href));
+  const active = (href) => (preview ? href === `${BASE}/planning` : isActive(pathname, href));
+  const TabLink = preview ? InertTab : Link;
+  const moreActive = MOBILE_MORE.some((tab) => active(tab.href));
 
   return (
     <div className="min-h-screen bg-[#f8f2fb] text-[#24173D]">
       <div className="mx-auto w-full max-w-3xl px-4 pb-28 pt-28 sm:pb-16 sm:pt-36">
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <p className="truncate text-sm text-[#6b5c7b]">Espace équipe · <strong className="text-[#24173D]">{name}</strong></p>
-          <div className="flex gap-3">
-            {hasDashboard && <Link className="text-sm font-bold text-[#B8336A]" href="/dashboard">Dashboard</Link>}
-            <button type="button" onClick={signOut} className="hidden text-sm font-bold text-[#B8336A] sm:block">Se déconnecter</button>
+        {preview ? (
+          <div className="mb-5 rounded-2xl border border-[#f1c2d6] bg-[#fff0f6] px-4 py-3 text-sm text-[#5b4d6b]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-bold text-[#B8336A]">Aperçu · vue direction{preview.label && <span className="font-normal text-[#5b4d6b]"> · {preview.label}</span>}</p>
+              <Link className="font-bold text-[#B8336A]" href={preview.backHref}>Retour au dashboard</Link>
+            </div>
+            <p className="mt-1">Ce que voit la direction de cette session dans son espace équipe, en lecture seule : les saisies et validations sont désactivées.</p>
           </div>
-        </div>
+        ) : (
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <p className="truncate text-sm text-[#6b5c7b]">Espace équipe · <strong className="text-[#24173D]">{name}</strong></p>
+            <div className="flex gap-3">
+              {hasDashboard && <Link className="text-sm font-bold text-[#B8336A]" href="/dashboard">Dashboard</Link>}
+              <button type="button" onClick={signOut} className="hidden text-sm font-bold text-[#B8336A] sm:block">Se déconnecter</button>
+            </div>
+          </div>
+        )}
 
         <nav className="mb-6 hidden gap-1 overflow-x-auto rounded-2xl border border-[#ece3f3] bg-white p-1.5 sm:flex" aria-label="Espace équipe">
           {TABS.map((tab) => (
-            <Link
+            <TabLink
               key={tab.href}
               href={tab.href}
-              className={`whitespace-nowrap rounded-xl px-3 py-2 text-sm font-bold transition ${isActive(pathname, tab.href) ? "bg-[#B8336A] text-white" : "text-[#5b4d6b] hover:bg-[#f8f2fb]"}`}
+              className={`whitespace-nowrap rounded-xl px-3 py-2 text-sm font-bold transition ${active(tab.href) ? "bg-[#B8336A] text-white" : "text-[#5b4d6b] hover:bg-[#f8f2fb]"}`}
             >
               {tab.label}
-            </Link>
+            </TabLink>
           ))}
         </nav>
 
         {children}
       </div>
 
-      {moreOpen && (
+      {moreOpen && !preview && (
         <div className="fixed inset-0 z-40 bg-[#24173D]/30 sm:hidden" onClick={() => setMoreOpen(false)}>
           <div className="absolute inset-x-3 bottom-[84px] rounded-2xl bg-white p-2 shadow-xl" onClick={(event) => event.stopPropagation()}>
             {MOBILE_MORE.map((tab) => (
@@ -88,16 +109,13 @@ export default function EspaceShell({ children }) {
 
       <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-[#ece3f3] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden" aria-label="Espace équipe">
         <div className="grid grid-cols-5">
-          {MOBILE_MAIN.map((tab) => {
-            const active = isActive(pathname, tab.href);
-            return (
-              <Link key={tab.href} href={tab.href} className={`flex flex-col items-center gap-0.5 py-2.5 text-[0.68rem] font-bold ${active ? "text-[#B8336A]" : "text-[#7b6c8b]"}`}>
-                <Icon path={tab.icon} className="h-6 w-6" />
-                {tab.label}
-              </Link>
-            );
-          })}
-          <button type="button" onClick={() => setMoreOpen((open) => !open)} className={`flex flex-col items-center gap-0.5 py-2.5 text-[0.68rem] font-bold ${moreActive || moreOpen ? "text-[#B8336A]" : "text-[#7b6c8b]"}`}>
+          {MOBILE_MAIN.map((tab) => (
+            <TabLink key={tab.href} href={tab.href} className={`flex flex-col items-center gap-0.5 py-2.5 text-[0.68rem] font-bold ${active(tab.href) ? "text-[#B8336A]" : "text-[#7b6c8b]"}`}>
+              <Icon path={tab.icon} className="h-6 w-6" />
+              {tab.label}
+            </TabLink>
+          ))}
+          <button type="button" disabled={Boolean(preview)} onClick={() => setMoreOpen((open) => !open)} className={`flex flex-col items-center gap-0.5 py-2.5 text-[0.68rem] font-bold ${moreActive || moreOpen ? "text-[#B8336A]" : "text-[#7b6c8b]"}`}>
             <Icon path="M5 12h.01M12 12h.01M19 12h.01" className="h-6 w-6" />
             Plus
           </button>

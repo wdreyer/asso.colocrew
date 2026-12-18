@@ -42,7 +42,7 @@ export async function GET(request, { params }) {
       };
     }));
     dossiers.sort((left, right) => (left.children[0]?.name || "").localeCompare(right.children[0]?.name || "", "fr"));
-    return sessionJson({ dossiers, canReview: !access.archived });
+    return sessionJson({ dossiers, canReview: !access.archived && !access.preview });
   } catch (error) {
     return sessionErrorResponse(error);
   }
