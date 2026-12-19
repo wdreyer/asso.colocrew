@@ -38,6 +38,43 @@ export function bookingChildren(booking) {
   });
 }
 
+const text = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+const postal = (source) => [text(source?.address), [text(source?.postalCode), text(source?.city)].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+
+/**
+ * Fiche d'un dossier pour la liste des enfants : identité, responsable légal, villes de transport et
+ * message de la famille. Jamais d'argent (prix, aides, quotient familial, n° CAF).
+ */
+export function bookingDetails(booking) {
+  const raw = Array.isArray(booking.minor?.children) && booking.minor.children.length
+    ? booking.minor.children : [booking.child || booking.participant].filter(Boolean);
+  const legal = booking.legal || {};
+  const relation = legal.relation === "autre" ? text(legal.relationOther) || "Autre" : text(legal.relation);
+  return {
+    children: bookingChildren(booking).map((child, index) => {
+      const source = raw[index] || {};
+      return {
+        ...child,
+        firstName: text(source.firstName || source.prenom),
+        lastName: text(source.lastName || source.nom),
+        birthDate: text(source.birthDate || source.dateNaissance).slice(0, 10),
+        birthPlace: text(source.birthPlace),
+        address: postal(source),
+      };
+    }),
+    guardian: {
+      name: [text(legal.firstName || legal.prenom), text(legal.lastName || legal.nom)].filter(Boolean).join(" "),
+      relation: relation ? relation[0].toUpperCase() + relation.slice(1) : "",
+      phone: text(legal.phone || legal.telephone),
+      email: text(legal.email),
+      address: legal.addressDifferent ? postal(legal) : "",
+    },
+    departureCity: text(booking.transport?.departureCity),
+    returnCity: text(booking.transport?.returnCity),
+    message: String(legal.message || "").trim().slice(0, 2000),
+  };
+}
+
 export function displayChildDocument(entry, children) {
   const { childKey, childName, type, status, fileName, createdAt, reviewNote } = entry.data();
   return {
@@ -58,15 +95,22 @@ export async function bookingBelongsToSession(booking, { session, getCatalog }) 
 
 // Champs d'argent, lus seulement par le bureau (production) : jamais pour l'équipe ni la direction.
 const MONEY_FIELDS = ["finalPrice", "payment", "finance", "transport", "transportFee", "pricing"];
+// Fiche des enfants (voir bookingDetails) : seulement ces champs du responsable et du transport.
+const DETAIL_FIELDS = [
+  "legal.firstName", "legal.lastName", "legal.prenom", "legal.nom", "legal.relation", "legal.relationOther", "legal.phone", "legal.telephone",
+  "legal.email", "legal.addressDifferent", "legal.address", "legal.postalCode", "legal.city", "legal.message",
+  "transport.departureCity", "transport.returnCity",
+];
 
-export async function sessionFamilyBookings(access, { statuses = ["validated"], includeArchived = access.office, withMoney = false } = {}) {
+export async function sessionFamilyBookings(access, { statuses = ["validated"], includeArchived = access.office, withMoney = false, details = false } = {}) {
   const { db, session } = access;
   const reservations = db.collection(COLLECTIONS.RESERVATIONS);
   const dateQuery = (field) => reservations.where(field, ">=", session.startDate).where(field, "<=", session.startDate + "\uf8ff");
   const queries = [reservations.where("sejour.sessionId", "==", session.id), dateQuery("sejour.startDate"), dateQuery("sejourStartDate")];
   const snapshots = await Promise.all(queries.map((query) => query
     .select("sejour", "sejourStartDate", "sejourName", "minor.children", "minor.numberOfChildren", "payment.childCount",
-      "child", "participant", "status", "archived", "numeroDeReservation", ...(withMoney ? MONEY_FIELDS : [])).get()));
+      "child", "participant", "status", "archived", "numeroDeReservation", ...(withMoney ? MONEY_FIELDS : []),
+      ...(details ? DETAIL_FIELDS.filter((field) => !withMoney || !field.startsWith("transport.")) : [])).get()));
   const unique = new Map(snapshots.flatMap((snapshot) => snapshot.docs.map((entry) => [entry.id, entry])));
   const entries = await Promise.all([...unique.values()].map(async (entry) => {
     const booking = entry.data();

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStaffAuth } from "@/src/contexts/StaffAuthContext";
 import AuthFrame from "./AuthFrame";
+import EspaceTopBar from "./EspaceTopBar";
 import RequestForm from "./RequestForm";
 import { Loader, buttonPrimary, buttonSecondary } from "./ui";
 
@@ -18,7 +19,7 @@ export default function StaffGate({ children }) {
   }, [status, router]);
 
   if (status === "loading" || status === "signedOut") {
-    return <main className="min-h-screen bg-[#f8f2fb] pt-28"><Loader /></main>;
+    return <main className="min-h-screen bg-[#f8f2fb]"><EspaceTopBar /><Loader /></main>;
   }
 
   const logout = <button type="button" onClick={signOut} className="font-bold text-[#B8336A]">Se déconnecter</button>;

@@ -7,7 +7,9 @@ import { AuthProvider, useAuth } from "@/src/contexts/AuthContext";
 import { DIRECTION_PREVIEW_SECTIONS, directionPreviewHref, sessionDashboardHref } from "@/src/lib/dashboardSessions";
 import { useSeasons } from "@/src/lib/seasons";
 import { useSessionCatalog } from "@/src/lib/sessions";
+import { directionSessionTabs } from "./DirectionSessionPages";
 import EspaceShell from "./EspaceShell";
+import EspaceTopBar from "./EspaceTopBar";
 import { EmptyState, Loader } from "./ui";
 
 /**
@@ -23,7 +25,12 @@ export function useDirectionPreview() {
 }
 
 function Screen({ children }) {
-  return <main className="min-h-screen bg-[#f8f2fb] px-4 pb-16 pt-28 text-[#24173D] sm:pt-36"><div className="mx-auto max-w-3xl">{children}</div></main>;
+  return (
+    <main className="min-h-screen bg-[#f8f2fb] pb-16 text-[#24173D]">
+      <EspaceTopBar homeHref="/dashboard" title="Vue direction" />
+      <div className="mx-auto max-w-3xl px-4 pt-8">{children}</div>
+    </main>
+  );
 }
 
 function PreviewGate({ children }) {
@@ -54,7 +61,7 @@ function PreviewGate({ children }) {
   const base = directionPreviewHref(session.id);
   return (
     <DirectionPreviewContext.Provider value={{ session, base }}>
-      <EspaceShell preview={{ label: session.label, backHref: back }}>{children}</EspaceShell>
+      <EspaceShell preview={{ label: session.label, backHref: back, homeHref: base, tabs: directionSessionTabs(base) }}>{children}</EspaceShell>
     </DirectionPreviewContext.Provider>
   );
 }

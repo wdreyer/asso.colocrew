@@ -38,7 +38,7 @@ export const DASHBOARD_NAV = [
       { label: "Séjours", href: SESSION_DASHBOARD_PATH, icon: "calendar", sections: SESSION_DASHBOARD_SECTIONS },
       { label: "Déroulés de séjour", href: "/dashboard/deroules", icon: "calendar", section: "dayPlans", hideInNav: true },
       { label: "Budgets des séjours", href: "/dashboard/budgets-sejour", icon: "finance", section: SESSION_BUDGET_ACCESS, hideInNav: true },
-      { label: "Pièces des enfants", href: "/dashboard/pieces-enfants", icon: "file", section: CHILD_DOCUMENT_ACCESS, hideInNav: true },
+      { label: "Enfants des séjours", href: "/dashboard/pieces-enfants", icon: "file", section: CHILD_DOCUMENT_ACCESS, hideInNav: true },
       { label: "Convoyages", href: "/dashboard/transport", icon: "transport", section: "transport", hideInNav: true },
       { label: "Fiches de frais", href: "/dashboard/frais", icon: "receipt", section: EXPENSE_REPORT_ACCESS },
       { label: "Finances", href: "/dashboard/finances", icon: "finance", section: "finance" },

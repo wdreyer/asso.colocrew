@@ -2,13 +2,12 @@
 
 import DayPlanViewer from "@/src/components/espace/DayPlanViewer";
 import { useDirectionPreview } from "@/src/components/espace/DirectionPreview";
-import { DirectionSessionLinks } from "@/src/components/espace/DirectionSessionPages";
 import { PageHeader } from "@/src/components/espace/ui";
 import { formatDateRange } from "@/src/lib/sessions";
 
-/** Page « Mes séjours › session » de la direction, vue depuis le dashboard. */
+/** Page « Mes séjours › session » de la direction, vue depuis le dashboard (les liens sont dans les onglets). */
 export default function DirectionPreviewHome() {
-  const { session, base } = useDirectionPreview();
+  const { session } = useDirectionPreview();
   // Contrat fictif de la direction : les champs que lit le déroulé (session, dates, code et semaine).
   const contract = {
     id: session.id, sessionId: session.id, season: session.season,
@@ -19,7 +18,6 @@ export default function DirectionPreviewHome() {
       <PageHeader eyebrow={[session.sejourCode, session.week].filter(Boolean).join(" · ") + " · saison " + session.season} title={session.sejourName}>
         {formatDateRange(session.startDate, session.endDate)} · Direction
       </PageHeader>
-      <DirectionSessionLinks base={base} />
       <DayPlanViewer contract={contract} memberId="" />
     </>
   );

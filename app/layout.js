@@ -2,6 +2,7 @@ import './globals.css';
 import "easymde/dist/easymde.min.css";
 import Header from "./components/layout/Header";
 import Footer from "./components/layout/Footer";
+import SiteChrome from "./components/layout/SiteChrome";
 import ScrollToTop from "./components/layout/ScrollToTop";
 import MarketingScripts from "./components/layout/MarketingScripts";
 import ChristmasOffer from "./components/layout/ChristmasOffer";
@@ -85,11 +86,7 @@ export default function RootLayout({ children }) {
       <body className="font-body overflow-x-hidden">
         <MarketingScripts />
         <ScrollToTop />
-        <div className="flex flex-col min-h-screen">
-          <Header />
-          <main className="pt-[100px] md:pt-[108px] lg:pt-[114px] flex-grow">{children}</main>
-          <Footer />
-        </div>
+        <SiteChrome header={<Header />} footer={<Footer />}>{children}</SiteChrome>
         <ChristmasOffer />
       </body>
     </html>

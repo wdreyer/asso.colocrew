@@ -1,10 +1,12 @@
 import Link from "next/link";
+import EspaceTopBar from "./EspaceTopBar";
 
 /** Centered card used by the sign-in, sign-up and waiting screens. */
 export default function AuthFrame({ eyebrow = "Espace équipe", title, children, footer }) {
   return (
-    <main className="min-h-screen bg-[#f8f2fb] px-4 pb-16 pt-28 text-[#24173D] sm:pt-36">
-      <div className="mx-auto w-full max-w-md">
+    <main className="min-h-screen bg-[#f8f2fb] pb-16 text-[#24173D]">
+      <EspaceTopBar />
+      <div className="mx-auto w-full max-w-md px-4 pt-10 sm:pt-16">
         <div className="rounded-3xl border border-[#ece3f3] bg-white p-6 shadow-[0_18px_50px_rgba(36,23,61,0.08)] sm:p-8">
           <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#B8336A]">{eyebrow}</p>
           <h1 className="mt-1 text-3xl font-bold leading-tight">{title}</h1>

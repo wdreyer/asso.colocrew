@@ -139,7 +139,7 @@ export default function SessionOverview({ session, tab, archived, visibleTabs })
         <SessionConvoys session={session} convoys={convoys || []} archived={archived} />
       ) : (
         <div className="grid items-start gap-3 md:grid-cols-2">
-          {enrollment && <Enrollment enrollment={enrollment} href={link("pieces")} />}
+          {enrollment && <Enrollment enrollment={enrollment} href={link("enfants")} />}
           {team && (
             <Card>
               <SectionHeading title="Équipe affectée" Icon={FaUserFriends} href={link("equipe")} action="Voir l’équipe" />

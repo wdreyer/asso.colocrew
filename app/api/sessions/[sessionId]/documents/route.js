@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { normalizeReservationStatus } from "@/src/lib/reservations";
 import { CHILD_DOCUMENT_ACCESS, CHILD_DOCUMENT_TYPES } from "@/src/lib/sessionOperations";
-import { bookingBelongsToSession, bookingChildren, CHILD_DOCUMENT_COLLECTION, displayChildDocument, sessionFamilyBookings } from "@/src/lib/serverChildDocuments";
+import { bookingBelongsToSession, bookingChildren, bookingDetails, CHILD_DOCUMENT_COLLECTION, displayChildDocument, sessionFamilyBookings } from "@/src/lib/serverChildDocuments";
 import { downloadSessionFile, isOperationId } from "@/src/lib/serverSessionFiles";
 import { requireSessionAccess, sessionError, sessionErrorResponse, sessionJson } from "@/src/lib/serverSessionAccess";
 import { serverActivity } from "@/src/lib/serverReservationActivity";
@@ -31,18 +31,18 @@ export async function GET(request, { params }) {
       return await downloadSessionFile(document.data());
     }
 
-    const bookings = await sessionFamilyBookings(access);
+    const bookings = await sessionFamilyBookings(access, { details: true });
     const dossiers = await Promise.all(bookings.map(async (entry) => {
       const booking = entry.data();
-      const children = bookingChildren(booking);
+      const details = bookingDetails(booking);
       const documents = await entry.ref.collection(CHILD_DOCUMENT_COLLECTION).orderBy("createdAt", "desc").get();
       return {
-        id: entry.id, reference: booking.numeroDeReservation || "",
-        children, documents: documents.docs.map((document) => displayChildDocument(document, children)),
+        id: entry.id, reference: booking.numeroDeReservation || "", ...details,
+        documents: documents.docs.map((document) => displayChildDocument(document, details.children)),
       };
     }));
     dossiers.sort((left, right) => (left.children[0]?.name || "").localeCompare(right.children[0]?.name || "", "fr"));
-    return sessionJson({ dossiers, canReview: !access.archived && !access.preview });
+    return sessionJson({ dossiers, canReview: !access.archived, preview: Boolean(access.preview) });
   } catch (error) {
     return sessionErrorResponse(error);
   }

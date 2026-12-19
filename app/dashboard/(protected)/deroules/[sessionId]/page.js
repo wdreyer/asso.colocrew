@@ -28,7 +28,7 @@ export default function DashboardSessionDayPlansPage() {
           <Link className="dash-btn" href={`${staffHref}?session=${encodeURIComponent(sessionId)}`}>Affectations de cette session</Link>
         )}
         {canOpenDashboardPath(budgetHref, isAdmin, sections) && <Link className="dash-btn" href={budgetHref}>Budget du séjour</Link>}
-        {canOpenDashboardPath(documentsHref, isAdmin, sections) && <Link className="dash-btn" href={documentsHref}>Pièces des enfants</Link>}
+        {canOpenDashboardPath(documentsHref, isAdmin, sections) && <Link className="dash-btn" href={documentsHref}>Enfants</Link>}
         {sejourId && canOpenDashboardPath(salesHref, isAdmin, sections) && (
           <Link className="dash-btn" href={salesHref}>Fiche du séjour en vente</Link>
         )}

@@ -10,5 +10,5 @@ export default function DirectionPreviewResource() {
   const { vue } = useParams();
   const { session, base } = useDirectionPreview();
   if (!DIRECTION_VIEWS[vue]) return <EmptyState title="Page introuvable"><Link href={base} className="font-bold underline">Revenir au séjour</Link></EmptyState>;
-  return <DirectionSessionResource session={session} vue={vue} base={base} query="apercu=direction" />;
+  return <DirectionSessionResource session={session} vue={vue} base={base} query="apercu=direction" nav={false} />;
 }

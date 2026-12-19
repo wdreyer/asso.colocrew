@@ -102,7 +102,8 @@ export async function GET(request, { params }) {
       scope: office ? "office" : "direction",
       me: actor.name,
       canManage: office && !archived,
-      canSpend: (office || direction) && !archived && !access.preview,
+      canSpend: (office || direction) && !archived,
+      preview: Boolean(access.preview),
     });
   } catch (error) {
     return sessionErrorResponse(error);
