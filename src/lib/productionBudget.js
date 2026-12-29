@@ -164,6 +164,9 @@ export function normalizeProductionPlan(plan) {
     days: duration.days,
     nights: duration.nights,
     foodPaidBy: productionPayer(merged.foodPaidBy, "direction"),
+    // Gardés dans l’ordre de saisie (ligne vide comprise) : le calcul, lui, trie et ignore les lignes incomplètes.
+    animatorThresholds: (Array.isArray(merged.animatorThresholds) ? merged.animatorThresholds : [])
+      .slice(0, 20).map((row) => ({ upTo: Math.max(Math.round(amount(row?.upTo)), 0), animators: Math.max(Math.round(amount(row?.animators)), 0) })),
     expenses: Array.isArray(plan?.expenses)
       ? plan.expenses.map(normalizeProductionExpense)
       : base.expenses.map(normalizeProductionExpense),
@@ -208,8 +211,37 @@ function summarizeProductionByCategory(expenses) {
   return [...groups.entries()].map(([label, total]) => ({ label, total })).sort((a, b) => b.total - a.total);
 }
 
+/**
+ * Paliers d'encadrement : « jusqu'à N enfants → X animateurs », triés, sans doublon. Au-delà du dernier
+ * palier, le dernier nombre s'applique.
+ */
+export function normalizeAnimatorThresholds(list) {
+  const rows = (Array.isArray(list) ? list : [])
+    .map((row) => ({ upTo: Math.round(amount(row?.upTo)), animators: Math.round(amount(row?.animators)) }))
+    .filter((row) => row.upTo > 0 && row.animators >= 0)
+    .sort((a, b) => a.upTo - b.upTo);
+  return rows.filter((row, index) => index === 0 || row.upTo !== rows[index - 1].upTo);
+}
+
+/** Paliers proposés à l'ouverture du mode : ceux que donne la proportion du plan, par tranches de 4 enfants. */
+export function suggestedAnimatorThresholds(plan) {
+  const capacity = Math.max(Math.round(amount(plan.maxChildren) || amount(plan.childCount)), 1);
+  const rows = [];
+  for (let upTo = 4; upTo < capacity + 4; upTo += 4) {
+    const count = Math.min(upTo, capacity);
+    const animators = effectiveAnimatorCount({ ...plan, animatorStaffingMode: "manual" }, count);
+    if (rows.length && rows[rows.length - 1].animators === animators) rows[rows.length - 1].upTo = count;
+    else rows.push({ upTo: count, animators });
+  }
+  return rows;
+}
+
 export function effectiveAnimatorCount(plan, childCount) {
   const count = childCount != null ? amount(childCount) : amount(plan.childCount);
+  if (plan.animatorStaffingMode === "thresholds") {
+    const thresholds = normalizeAnimatorThresholds(plan.animatorThresholds);
+    if (thresholds.length) return (thresholds.find((row) => count <= row.upTo) || thresholds[thresholds.length - 1]).animators;
+  }
   if (plan.animatorStaffingMode === "ratio" && amount(plan.animatorRatio) > 0) {
     return Math.ceil(count / amount(plan.animatorRatio));
   }

@@ -21,7 +21,7 @@ import {
   PRODUCTION_REPORT_ID, PRODUCTION_UNITS, PRODUCTION_PAYERS, DEFAULT_PRODUCTION_EXPENSES,
   amount, currency, deepClone, daysBetween, addDays,
   normalizeProductionExpense, normalizeProductionPlan, computeProduction, computeProductionSession,
-  productionScenarios, sessionChildCount,
+  productionScenarios, sessionChildCount, normalizeAnimatorThresholds, suggestedAnimatorThresholds,
 } from "@/src/lib/productionBudget";
 
 const DAY_WIDTH = 28;
@@ -45,6 +45,41 @@ const PRICE_TIERS = [
 const SEASONS = ["Hiver", "Été"];
 const AGE_GROUP_OPTIONS = ["6-8 ans", "9-11 ans", "12-14 ans", "15-17 ans"];
 const WEEKDAY_LETTERS_MON_FIRST = ["L", "M", "M", "J", "V", "S", "D"];
+
+/** Paliers d'animation : « jusqu'à N enfants → X animateurs ». Au-delà du dernier palier, on garde le dernier. */
+function AnimatorThresholds({ thresholds, onChange }) {
+  const rows = Array.isArray(thresholds) ? thresholds : [];
+  const update = (index, patch) => onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  const add = () => {
+    const last = normalizeAnimatorThresholds(rows).at(-1);
+    onChange([...rows, last ? { upTo: last.upTo + 8, animators: last.animators + 1 } : { upTo: 8, animators: 1 }]);
+  };
+  const ordered = normalizeAnimatorThresholds(rows);
+  return (
+    <div className="psheet-thresholds">
+      {rows.map((row, index) => (
+        <div className="psheet-threshold" key={index}>
+          <span>Jusqu’à</span>
+          <input type="number" inputMode="numeric" min={1} step={1} className="psheet-input psheet-number" aria-label={`Palier ${index + 1} : nombre d’enfants`}
+            value={row.upTo || ""} onChange={(event) => update(index, { upTo: Math.round(amount(event.target.value)) })} />
+          <span>enfants →</span>
+          <input type="number" inputMode="numeric" min={0} step={1} className="psheet-input psheet-number" aria-label={`Palier ${index + 1} : nombre d’animateurs`}
+            value={row.animators || row.animators === 0 ? row.animators : ""} onChange={(event) => update(index, { animators: Math.round(amount(event.target.value)) })} />
+          <span>animateur{row.animators > 1 ? "s" : ""}</span>
+          <button type="button" className="psheet-remove" onClick={() => onChange(rows.filter((_, i) => i !== index))} aria-label={`Retirer le palier ${index + 1}`}>×</button>
+        </div>
+      ))}
+      <div className="psheet-threshold-foot">
+        <button type="button" className="dash-btn dash-btn-secondary" onClick={add} disabled={rows.length >= 20}>+ Palier</button>
+        <small>
+          {ordered.length
+            ? `Au-delà de ${ordered.at(-1).upTo} enfants : ${ordered.at(-1).animators} animateur${ordered.at(-1).animators > 1 ? "s" : ""}.`
+            : "Ajoutez au moins un palier, sinon le nombre saisi en mode « nombre » s’applique."}
+        </small>
+      </div>
+    </div>
+  );
+}
 
 function formatFr(dateStr) {
   if (!dateStr) return "-";
@@ -1052,14 +1087,22 @@ export default function ProductionSejours() {
                   </tr>
                   <tr>
                     <th scope="row">
-                      <select className="psheet-input psheet-inline-select" aria-label="Calcul du nombre d’animateurs" value={selectedPlan.animatorStaffingMode === "ratio" ? "ratio" : "manual"}
-                        onChange={(event) => updatePlan({ animatorStaffingMode: event.target.value })}>
+                      <select className="psheet-input psheet-inline-select" aria-label="Calcul du nombre d’animateurs" value={["ratio", "thresholds"].includes(selectedPlan.animatorStaffingMode) ? selectedPlan.animatorStaffingMode : "manual"}
+                        onChange={(event) => updatePlan({
+                          animatorStaffingMode: event.target.value,
+                          // Premiers paliers proposés d'après la proportion actuelle du plan, à ajuster.
+                          ...(event.target.value === "thresholds" && !normalizeAnimatorThresholds(selectedPlan.animatorThresholds).length
+                            ? { animatorThresholds: suggestedAnimatorThresholds(selectedPlan) } : {}),
+                        })}>
                         <option value="manual">Animation (nombre)</option>
                         <option value="ratio">Animation (1 pour N enfants)</option>
+                        <option value="thresholds">Animation (par paliers)</option>
                       </select>
                     </th>
                     <td>
-                      {selectedPlan.animatorStaffingMode === "ratio" ? (
+                      {selectedPlan.animatorStaffingMode === "thresholds" ? (
+                        <div className="psheet-ratio"><small>{computed.animatorCount} pour {amount(selectedPlan.childCount)} enfants</small></div>
+                      ) : selectedPlan.animatorStaffingMode === "ratio" ? (
                         <div className="psheet-ratio">
                           {numberCell(selectedPlan.animatorRatio ?? 8, (value) => updatePlan({ animatorRatio: amount(value) }), { min: 1, step: 1, "aria-label": "Enfants par animateur" })}
                           <small>= {computed.animatorCount}</small>
@@ -1069,6 +1112,13 @@ export default function ProductionSejours() {
                     <td>{numberCell(selectedPlan.animatorNetDay, (value) => updatePlan({ animatorNetDay: amount(value) }), { min: 0, step: 0.01, "aria-label": "Salaire net par jour de l’animation" })}</td>
                     <td className="is-num psheet-computed">{currency(simulatedAnimatorNet * amount(selectedPlan.staffCostMultiplier || 1))}</td>
                   </tr>
+                  {selectedPlan.animatorStaffingMode === "thresholds" && (
+                    <tr>
+                      <td colSpan={4}>
+                        <AnimatorThresholds thresholds={selectedPlan.animatorThresholds || []} onChange={(animatorThresholds) => updatePlan({ animatorThresholds })} />
+                      </td>
+                    </tr>
+                  )}
                   <tr>
                     <th scope="row">Coefficient charges</th>
                     <td>{numberCell(selectedPlan.staffCostMultiplier ?? 1.35, (value) => updatePlan({ staffCostMultiplier: amount(value) }), { min: 1, step: 0.01, "aria-label": "Coefficient de charges" })}</td>
