@@ -1,33 +1,34 @@
 /** Small formatting helpers shared by the team space pages. */
+import { STAY_TIME_ZONE, stayDate, stayDay } from "@/src/lib/stayDates";
 
+/** Aujourd'hui, jour de calendrier à Paris (« 2027-07-05 »). */
 export function todayIso() {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
+  return stayDay(new Date());
 }
 
+// Jour de calendrier à midi UTC, formaté dans un fuseau fixe : même jour partout dans le monde.
 function asDate(iso) {
-  const value = String(iso || "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}T12:00:00`);
+  const date = stayDate(iso);
   return Number.isNaN(date.getTime()) ? null : date;
 }
+
+const fixedZone = (options) => ({ ...options, timeZone: STAY_TIME_ZONE });
 
 /** "lundi 5 juillet 2027" */
 export function longDate(iso) {
   const date = asDate(iso);
-  return date ? date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Date à confirmer";
+  return date ? date.toLocaleDateString("fr-FR", fixedZone({ weekday: "long", day: "numeric", month: "long", year: "numeric" })) : "Date à confirmer";
 }
 
 /** "lun. 5 juil." */
 export function shortDate(iso) {
   const date = asDate(iso);
-  return date ? date.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) : "—";
+  return date ? date.toLocaleDateString("fr-FR", fixedZone({ weekday: "short", day: "numeric", month: "short" })) : "—";
 }
 
 export function dayNumber(iso) {
   const date = asDate(iso);
-  return date ? { weekday: date.toLocaleDateString("fr-FR", { weekday: "short" }), day: date.getDate(), month: date.toLocaleDateString("fr-FR", { month: "short" }) } : null;
+  return date ? { weekday: date.toLocaleDateString("fr-FR", fixedZone({ weekday: "short" })), day: date.getUTCDate(), month: date.toLocaleDateString("fr-FR", fixedZone({ month: "short" })) } : null;
 }
 
 export function datesBetween(startDate, endDate) {
@@ -37,9 +38,8 @@ export function datesBetween(startDate, endDate) {
   const dates = [];
   const cursor = new Date(start);
   while (cursor <= end && dates.length < 60) {
-    const local = new Date(cursor.getTime() - cursor.getTimezoneOffset() * 60000);
-    dates.push(local.toISOString().slice(0, 10));
-    cursor.setDate(cursor.getDate() + 1);
+    dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
   return dates;
 }

@@ -3,6 +3,7 @@ import JsonLd from "@/app/components/seo/JsonLd";
 import { isSessionFull, upcomingSessions } from "@/src/lib/availability";
 import { SITE_URL, absoluteUrl, getSejourByPath, plainText } from "@/src/lib/publicFirestore";
 import { sejourPath, sejourSlug } from "@/src/lib/sejourUrls";
+import { formatStayDate, stayDay } from "@/src/lib/stayDates";
 import SejourPageClient from "./SejourPageClient";
 
 export const revalidate = 300;
@@ -19,10 +20,10 @@ function agesRange(groups) {
   return numbers.length ? `${Math.min(...numbers)}-${Math.max(...numbers)} ans` : "";
 }
 
-const day = (value) => String(value || "").slice(0, 10);
+const day = stayDay;
 
 function datesLabel(sessions) {
-  const format = (value, options) => new Date(day(value) + "T12:00:00Z").toLocaleDateString("fr-FR", { timeZone: "UTC", ...options });
+  const format = formatStayDate;
   const first = sessions.find((session) => typeof session === "object" && day(session.startDate));
   if (!first) return "";
   if (sessions.length > 1) return "dès le " + format(first.startDate, { day: "numeric", month: "long", year: "numeric" });

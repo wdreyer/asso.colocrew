@@ -7,7 +7,7 @@ import FamilyCafSection from "./FamilyCafSection";
 import FamilyDocumentsSection from "./FamilyDocumentsSection";
 import FamilyRegistrationDossier from "./FamilyRegistrationDossier";
 import { normalizeReservationStatus } from "@/src/lib/reservations";
-import { calendarDate } from "@/src/lib/calendarDate";
+import { STAY_TIME_ZONE, formatStayDate } from "@/src/lib/stayDates";
 
 import {
   FaCalendarAlt,
@@ -118,13 +118,10 @@ export default function ReservationPage({ params }) {
   // `day` : date de calendrier (jour du séjour), le même jour dans tous les fuseaux horaires.
   const formatDateFR = (isoString, day = false) => {
     if (!isoString) return "Non renseignée";
-    const d = day ? calendarDate(isoString) : new Date(isoString);
+    if (day) return formatStayDate(isoString) || isoString;
+    const d = new Date(isoString);
     if (isNaN(d.getTime())) return isoString;
-    return d.toLocaleDateString("fr-FR", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
+    return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: STAY_TIME_ZONE });
   };
 
   const createdAtFr = formatDateFR(createdAt);

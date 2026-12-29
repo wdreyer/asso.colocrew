@@ -23,6 +23,7 @@ import {
 import { GiWaveSurfer, GiMountainCave } from "react-icons/gi";
 import { SiTiktok } from "react-icons/si";
 import { sejourPath } from "@/src/lib/sejourUrls";
+import { formatStayMonth } from "@/src/lib/stayDates";
 
 export default function MyCreativeSurfCampPage() {
   // Références pour les vidéos desktop et mobile
@@ -158,10 +159,7 @@ export default function MyCreativeSurfCampPage() {
     const displayMonths = new Set();
     dates.forEach((dateObj) => {
       if (dateObj.startDate) {
-        const start = new Date(dateObj.startDate);
-        const monthName = start.toLocaleDateString("fr-FR", { month: "long" });
-        const formattedMonth =
-          monthName.charAt(0).toUpperCase() + monthName.slice(1);
+        const formattedMonth = formatStayMonth(dateObj.startDate, { capitalize: true });
         displayMonths.add(formattedMonth);
       }
     });

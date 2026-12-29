@@ -10,7 +10,7 @@ import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { isPublicSejour, isSessionFull, isSessionLimited, upcomingSessions } from "@/src/lib/availability";
 import { sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 import { formatSessionRange } from "@/src/lib/usePublicSejours";
-import { calendarDate } from "@/src/lib/calendarDate";
+import { formatStayDate, formatStayMonth, stayDay } from "@/src/lib/stayDates";
 import { sejourPath } from "@/src/lib/sejourUrls";
 import HolidayZoneChips from "../sejour/HolidayZoneChips";
 
@@ -647,16 +647,7 @@ function formatSejourDatesForTrip(sejour) {
   if (!entries.length) return "";
   const months = entries
     .flatMap((item) => {
-      const start = item?.startDate ? calendarDate(item.startDate) : null;
-      const end = item?.endDate ? calendarDate(item.endDate) : null;
-      const list = [];
-      if (start && !Number.isNaN(start.getTime())) {
-        list.push(start.toLocaleDateString("fr-FR", { month: "long" }));
-      }
-      if (end && !Number.isNaN(end.getTime())) {
-        list.push(end.toLocaleDateString("fr-FR", { month: "long" }));
-      }
-      return list;
+      return [item?.startDate, item?.endDate].filter((value) => stayDay(value)).map((value) => formatStayMonth(value));
     })
     .map((month) => month.charAt(0).toUpperCase() + month.slice(1));
 
@@ -678,10 +669,8 @@ function formatPromoDateForTrip(sejour, fallback = "") {
   );
   if (isSessionFull(promoDate)) return "";
   if (!promoDate?.startDate || !promoDate?.endDate) return fallback;
-  const start = calendarDate(promoDate.startDate);
-  const end = calendarDate(promoDate.endDate);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return fallback;
-  return `${start.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} - ${end.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`;
+  if (!stayDay(promoDate.startDate) || !stayDay(promoDate.endDate)) return fallback;
+  return `${formatStayDate(promoDate.startDate, { day: "numeric", month: "long" })} - ${formatStayDate(promoDate.endDate)}`;
 }
 
 /** One card per séjour with a session still to come; the homepage content only adds its wording to matching cards. */

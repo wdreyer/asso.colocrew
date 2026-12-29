@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { prepareReservationMail, sendReservationMail } from "@/src/lib/reservationMailHistory";
+import { formatStayDate } from "@/src/lib/stayDates";
 
 export async function sendDepositEmail(data) {
   try {
@@ -32,13 +33,7 @@ export async function sendDepositEmail(data) {
 
     const formatDateFR = (isoString) => {
       if (!isoString) return "Non renseignée";
-      const d = new Date(isoString);
-      if (isNaN(d.getTime())) return isoString;
-      return d.toLocaleDateString("fr-FR", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      });
+      return formatStayDate(isoString) || isoString;
     };
 
     const startDateFR = formatDateFR(startDate);

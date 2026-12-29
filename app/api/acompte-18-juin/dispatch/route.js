@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { withDashboardAccess } from "@/src/lib/serverAdminAuth";
 import nodemailer from "nodemailer";
 import Stripe from "stripe";
+import { formatStayDate } from "@/src/lib/stayDates";
 
 export const runtime = "nodejs";
 
@@ -381,9 +382,7 @@ function dateRange(startDate, endDate) {
 
 function formatDate(value) {
   if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
+  return formatStayDate(value, { day: "2-digit", month: "long", year: "numeric" }) || value;
 }
 
 function fmtCur(value) {

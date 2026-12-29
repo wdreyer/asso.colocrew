@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { doc, getDoc } from "firebase/firestore";
-import { calendarDate } from "@/src/lib/calendarDate";
+import { formatStayDate } from "@/src/lib/stayDates";
 import { trackEventBeforeLeaving } from "@/src/lib/consent";
 import { sejourSlug } from "@/src/lib/sejourUrls";
 import { db } from "@/app/firebase";
@@ -101,9 +101,7 @@ const CSS_LANDING = `
 /* ─── Helpers ─── */
 function formatDateFR(isoString) {
   if (!isoString) return "";
-  const d = calendarDate(isoString);
-  if (isNaN(d.getTime())) return isoString;
-  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  return formatStayDate(isoString) || isoString;
 }
 
 function formatDateOptionPrice(dateEntry) {
