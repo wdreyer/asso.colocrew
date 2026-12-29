@@ -335,7 +335,7 @@ function Hero({ content }) {
           transition={{ duration: 0.9, ease: "easeOut" }}
         >
           <h1 style={{
-            fontFamily: "\"Baloo 2\", cursive",
+            fontFamily: "var(--font-baloo), cursive",
             fontSize: "clamp(2.2rem, 5.5vw, 5rem)",
             fontWeight: 800,
             color: "#ffffff",
@@ -346,7 +346,7 @@ function Hero({ content }) {
             {textData.heroTitle}
           </h1>
           <p style={{
-            fontFamily: "\"Baloo 2\", cursive",
+            fontFamily: "var(--font-baloo), cursive",
             fontSize: "clamp(1.1rem, 2.8vw, 2.2rem)",
             fontWeight: 600,
             color: "#ffffff",
@@ -418,7 +418,7 @@ function FeaturesAndTrips({ content }) {
 
         {/* Gauche — features */}
         <Reveal className="flex flex-col justify-center">
-          <h2 style={{ fontFamily: "\"Baloo 2\", cursive", fontSize: "clamp(1.25rem, 2vw, 1.65rem)", fontWeight: 800, color: PALETTE.text, lineHeight: 1.2, marginBottom: 32 }}>
+          <h2 style={{ fontFamily: "var(--font-baloo), cursive", fontSize: "clamp(1.25rem, 2vw, 1.65rem)", fontWeight: 800, color: PALETTE.text, lineHeight: 1.2, marginBottom: 32 }}>
             {textData.tagline}
           </h2>
 
@@ -470,7 +470,7 @@ function FeaturesAndTrips({ content }) {
                     {trip.badge}
                   </span>
                   <div className="absolute bottom-0 left-0 right-0 px-5 pb-5">
-                    <h3 style={{ fontFamily: "\"Baloo 2\", cursive", fontWeight: 700, fontSize: "1.15rem", color: "#fff" }}>{trip.title}</h3>
+                    <h3 style={{ fontFamily: "var(--font-baloo), cursive", fontWeight: 700, fontSize: "1.15rem", color: "#fff" }}>{trip.title}</h3>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                       <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#fff", background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", borderRadius: 4, padding: "2px 8px", lineHeight: 1.7 }}>📅 {trip.dates}</span>
                       <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#fff", background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", borderRadius: 4, padding: "2px 8px", lineHeight: 1.7 }}>👦 {trip.age}</span>
@@ -1025,7 +1025,7 @@ function StreamSection({ content }) {
                 <p style={{ fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: PALETTE.accent, marginBottom: 4 }}>
                   Notre association
                 </p>
-                <h2 style={{ fontFamily: '"Baloo 2", cursive', fontSize: "clamp(1.9rem, 3.5vw, 2.8rem)", fontWeight: 800, color: PALETTE.text, lineHeight: 1.1 }}>
+                <h2 style={{ fontFamily: 'var(--font-baloo), cursive', fontSize: "clamp(1.9rem, 3.5vw, 2.8rem)", fontWeight: 800, color: PALETTE.text, lineHeight: 1.1 }}>
                   {textData.editorialTitle}
                 </h2>
                 <p style={{ marginTop: 10, fontSize: "1rem", lineHeight: 1.6, color: PALETTE.textSoft, maxWidth: 560 }}>
@@ -1090,7 +1090,7 @@ function StreamSection({ content }) {
                 </div>
                 <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 45%, rgba(36,23,61,0.72) 100%)" }} />
                 <div style={{ position: "absolute", bottom: 18, left: 18, right: 18 }}>
-                  <p style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "1.05rem", color: "#fff", lineHeight: 1.2 }}>My Creative Surf Camp</p>
+                  <p style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "1.05rem", color: "#fff", lineHeight: 1.2 }}>My Creative Surf Camp</p>
                   <p style={{ fontSize: "0.75rem", color: "rgba(255,255,255,0.75)", marginTop: 4 }}>Ete 2025 · Bidart</p>
                 </div>
               </div>
@@ -1098,7 +1098,7 @@ function StreamSection({ content }) {
               {/* Les séjours — col 2, row 1 */}
               <Link href={card0.href} className="bento-card" style={{ gridColumn: "2", gridRow: "1", borderRadius: 14, padding: "20px 22px", background: card0.bg, border: `1px solid ${card0.border}`, display: "flex", flexDirection: "column", justifyContent: "space-between", textDecoration: "none" }}>
                 <div>
-                  <h3 style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "1.22rem", color: PALETTE.text, lineHeight: 1.2 }}>{fixMojibake(card0.title)}</h3>
+                  <h3 style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "1.22rem", color: PALETTE.text, lineHeight: 1.2 }}>{fixMojibake(card0.title)}</h3>
                   <p style={{ marginTop: 9, fontSize: "0.88rem", color: PALETTE.textSoft, lineHeight: 1.56 }} dangerouslySetInnerHTML={{ __html: formatBentoBodyHtml(card0.body) }} />
                 </div>
                 <span style={{ fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: PALETTE.accent, marginTop: 14 }}>Voir →</span>
@@ -1107,7 +1107,7 @@ function StreamSection({ content }) {
               {/* Aides et financement — col 3, row 1 */}
               <Link href={card1.href} className="bento-card" style={{ gridColumn: "3", gridRow: "1", borderRadius: 14, padding: "20px 22px", background: card1.bg, border: `1px solid ${card1.border}`, display: "flex", flexDirection: "column", justifyContent: "space-between", textDecoration: "none" }}>
                 <div>
-                  <h3 style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "1.22rem", color: PALETTE.text, lineHeight: 1.2 }}>{fixMojibake(card1.title)}</h3>
+                  <h3 style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "1.22rem", color: PALETTE.text, lineHeight: 1.2 }}>{fixMojibake(card1.title)}</h3>
                   <p style={{ marginTop: 9, fontSize: "0.88rem", color: PALETTE.textSoft, lineHeight: 1.56 }} dangerouslySetInnerHTML={{ __html: formatBentoBodyHtml(card1.body) }} />
                 </div>
                 <span style={{ fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: PALETTE.accent, marginTop: 14 }}>Voir →</span>
@@ -1127,7 +1127,7 @@ function StreamSection({ content }) {
               {/* Travailler avec nous — col 3, row 2 */}
               <Link href={card2.href} className="bento-card" style={{ gridColumn: "3", gridRow: "2", borderRadius: 14, padding: "20px 22px", background: card2.bg, border: `1px solid ${card2.border}`, display: "flex", flexDirection: "column", justifyContent: "space-between", textDecoration: "none" }}>
                 <div>
-                  <h3 style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "1.22rem", color: PALETTE.text, lineHeight: 1.2 }}>{fixMojibake(card2.title)}</h3>
+                  <h3 style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "1.22rem", color: PALETTE.text, lineHeight: 1.2 }}>{fixMojibake(card2.title)}</h3>
                   <p style={{ marginTop: 9, fontSize: "0.88rem", color: PALETTE.textSoft, lineHeight: 1.56 }} dangerouslySetInnerHTML={{ __html: formatBentoBodyHtml(card2.body) }} />
                 </div>
                 <span style={{ fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: PALETTE.accent, marginTop: 14 }}>Voir →</span>
@@ -1146,13 +1146,13 @@ function StreamSection({ content }) {
                 </div>
                 <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 40%, rgba(36,23,61,0.7) 100%)" }} />
                 <div style={{ position: "absolute", bottom: 16, left: 16 }}>
-                  <p style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "1rem", color: "#fff" }}>My Creative Surf Camp</p>
+                  <p style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "1rem", color: "#fff" }}>My Creative Surf Camp</p>
                   <p style={{ fontSize: "0.72rem", color: "rgba(255,255,255,0.75)", marginTop: 3 }}>Ete 2025 · Bidart</p>
                 </div>
               </div>
               {cards.map((card) => (
                 <Link key={card.href} href={card.href} className="bento-card" style={{ borderRadius: 14, padding: "18px 20px", background: card.bg, border: `1px solid ${card.border}`, display: "block", textDecoration: "none" }}>
-                  <h3 style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "1.05rem", color: PALETTE.text }}>{fixMojibake(card.title)}</h3>
+                  <h3 style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "1.05rem", color: PALETTE.text }}>{fixMojibake(card.title)}</h3>
                   <p style={{ fontSize: "0.84rem", color: PALETTE.textSoft, marginTop: 6, lineHeight: 1.5 }}><span dangerouslySetInnerHTML={{ __html: formatBentoBodyHtml(card.body) }} /></p>
                   <span style={{ fontSize: "0.65rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: PALETTE.accent, marginTop: 8, display: "block" }}>Voir →</span>
                 </Link>
@@ -1171,7 +1171,7 @@ function StreamSection({ content }) {
                 </div>
                 <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 45%, rgba(36,23,61,0.72) 100%)" }} />
                 <div style={{ position: "absolute", bottom: 16, left: 16 }}>
-                  <p style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "1rem", color: "#fff" }}>My Creative Surf Camp</p>
+                  <p style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "1rem", color: "#fff" }}>My Creative Surf Camp</p>
                   <p style={{ fontSize: "0.72rem", color: "rgba(255,255,255,0.75)", marginTop: 3 }}>Ete 2025 · Bidart</p>
                 </div>
               </div>
@@ -1179,7 +1179,7 @@ function StreamSection({ content }) {
               {cards.map((card) => (
                 <Link key={card.href} href={card.href} className="bento-card" style={{ borderRadius: 14, padding: "18px 20px", background: card.bg, border: `1px solid ${card.border}`, display: "flex", flexDirection: "column", justifyContent: "space-between", textDecoration: "none", gridColumn: "2" }}>
                   <div>
-                    <h3 style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "1rem", color: PALETTE.text, lineHeight: 1.2 }}>{fixMojibake(card.title)}</h3>
+                    <h3 style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "1rem", color: PALETTE.text, lineHeight: 1.2 }}>{fixMojibake(card.title)}</h3>
                     <p style={{ fontSize: "0.82rem", color: PALETTE.textSoft, marginTop: 6, lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}><span dangerouslySetInnerHTML={{ __html: formatBentoBodyHtml(card.body) }} /></p>
                   </div>
                   <span style={{ fontSize: "0.65rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: PALETTE.accent, marginTop: 8, display: "block" }}>Voir →</span>
@@ -1285,7 +1285,7 @@ function TestimonialsSection({ content }) {
       <div className="pointer-events-none absolute -right-24 bottom-4 h-72 w-72 rounded-full bg-[#e8def9]/45 blur-3xl" />
       <div className="mx-auto w-full max-w-[1240px] px-5 pb-6 pt-14 md:px-8">
         <Reveal>
-          <h2 style={{ fontFamily: "\"Baloo 2\", cursive", fontSize: "clamp(1.5rem, 2.8vw, 2.2rem)", fontWeight: 800, color: "#1f1640", marginBottom: 32, textAlign: "center" }}>
+          <h2 style={{ fontFamily: "var(--font-baloo), cursive", fontSize: "clamp(1.5rem, 2.8vw, 2.2rem)", fontWeight: 800, color: "#1f1640", marginBottom: 32, textAlign: "center" }}>
             Ce qu'ils en disent
           </h2>
         </Reveal>
@@ -1502,7 +1502,7 @@ function BlogSection({ content }) {
               <p style={{ fontSize: "0.6rem", fontWeight: 900, letterSpacing: "0.24em", textTransform: "uppercase", color: PALETTE.accent, marginBottom: 6 }}>
                 ColoCrew — Pages
               </p>
-              <h2 style={{ fontFamily: '"Baloo 2", cursive', fontSize: "clamp(1.5rem, 2.8vw, 2.2rem)", fontWeight: 800, color: "#1f1640", lineHeight: 1.1 }}>
+              <h2 style={{ fontFamily: 'var(--font-baloo), cursive', fontSize: "clamp(1.5rem, 2.8vw, 2.2rem)", fontWeight: 800, color: "#1f1640", lineHeight: 1.1 }}>
                 Sur le blog
               </h2>
             </div>
@@ -1541,7 +1541,7 @@ function BlogSection({ content }) {
                       {featured.category}
                     </span>
                   )}
-                  <h3 style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "1.2rem", color: "#1f1640", lineHeight: 1.3, transition: "color 0.18s" }} className="group-hover:text-[#B8336A]">
+                  <h3 style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "1.2rem", color: "#1f1640", lineHeight: 1.3, transition: "color 0.18s" }} className="group-hover:text-[#B8336A]">
                     {featured.title}
                   </h3>
                   {featured.excerpt && (
@@ -1584,7 +1584,7 @@ function BlogSection({ content }) {
                       )}
                     </div>
                     <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
-                      <h3 style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "0.95rem", color: "#1f1640", lineHeight: 1.35, transition: "color 0.18s" }} className="group-hover:text-[#B8336A]">
+                      <h3 style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "0.95rem", color: "#1f1640", lineHeight: 1.35, transition: "color 0.18s" }} className="group-hover:text-[#B8336A]">
                         {a.title}
                       </h3>
                       {a.excerpt && (
@@ -1622,7 +1622,7 @@ function CtaBanner({ content }) {
         <Reveal>
           <h2
             style={{
-              fontFamily: "\"Baloo 2\", cursive",
+              fontFamily: "var(--font-baloo), cursive",
               fontWeight: 800,
               fontSize: "clamp(1.4rem, 2.8vw, 2.2rem)",
               color: PALETTE.text,
@@ -1753,7 +1753,7 @@ function ProofSection() {
           <Image src="/banqueimage/plage/plage_004.jpg" alt={text.cta} fill className="object-cover" sizes="(max-width: 768px) 100vw, 55vw" />
           <div className="absolute inset-0 rounded-2xl" style={{ background: "linear-gradient(180deg, rgba(17,11,35,0.06) 0%, rgba(17,11,35,0.82) 100%)" }} />
           <div className="absolute inset-x-0 bottom-0 px-6 pb-7 text-center text-white">
-            <p style={{ fontFamily: "\"Baloo 2\", cursive", fontWeight: 800, fontSize: "clamp(1.4rem, 2.8vw, 2.4rem)", lineHeight: 1.25 }}>{text.cta}</p>
+            <p style={{ fontFamily: "var(--font-baloo), cursive", fontWeight: 800, fontSize: "clamp(1.4rem, 2.8vw, 2.4rem)", lineHeight: 1.25 }}>{text.cta}</p>
           </div>
         </Reveal>
 
@@ -1765,7 +1765,7 @@ function ProofSection() {
           ].map((card, i) => (
             <Reveal key={card.title} delay={i * 0.07}>
               <div style={{ borderRadius: 16, border: "1px solid rgba(255,255,255,0.8)", backgroundColor: "rgba(255,255,255,0.85)", padding: "20px 20px 20px 24px", boxShadow: "0 2px 12px rgba(0,0,0,0.06)", borderLeft: `4px solid ${card.accent}` }}>
-                <p style={{ fontFamily: "\"Baloo 2\", cursive", fontWeight: 800, fontSize: "1.1rem", color: PALETTE.text }}>{card.title}</p>
+                <p style={{ fontFamily: "var(--font-baloo), cursive", fontWeight: 800, fontSize: "1.1rem", color: PALETTE.text }}>{card.title}</p>
                 <p style={{ fontSize: "0.875rem", fontWeight: 500, lineHeight: 1.65, color: "#4f4567", marginTop: 8 }}>{card.body}</p>
               </div>
             </Reveal>
@@ -1816,7 +1816,7 @@ function SocialSection() {
           <Image src="/banqueimage/groupes/groupes_058.jpg" alt={text.socialTitle} fill className="object-cover" sizes="(max-width: 768px) 100vw, 50vw" />
           <div className="absolute inset-0 rounded-2xl" style={{ background: "linear-gradient(180deg, rgba(22,14,42,0.08) 0%, rgba(22,14,42,0.82) 100%)" }} />
           <div className="absolute inset-x-0 bottom-0 px-6 pb-7 text-center text-white">
-            <p style={{ fontFamily: "\"Baloo 2\", cursive", fontWeight: 800, fontSize: "clamp(1.4rem, 3vw, 2.6rem)" }}>{text.socialTitle}</p>
+            <p style={{ fontFamily: "var(--font-baloo), cursive", fontWeight: 800, fontSize: "clamp(1.4rem, 3vw, 2.6rem)" }}>{text.socialTitle}</p>
             <p style={{ maxWidth: 560, margin: "12px auto 0", fontSize: "0.9rem", fontWeight: 600, lineHeight: 1.6 }}>{text.socialText}</p>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, marginTop: 16 }}>
               {[
@@ -1846,7 +1846,7 @@ function SocialSection() {
           </Reveal>
           <Reveal delay={0.14}>
             <div style={{ borderRadius: 16, border: "1px solid rgba(255,255,255,0.12)", backgroundColor: "rgba(255,255,255,0.07)", padding: 24, textAlign: "center", backdropFilter: "blur(8px)" }}>
-              <p style={{ fontFamily: "\"Baloo 2\", cursive", fontWeight: 800, fontSize: "clamp(1.2rem, 2.5vw, 1.8rem)", color: "#ffffff" }}>{text.cta}</p>
+              <p style={{ fontFamily: "var(--font-baloo), cursive", fontWeight: 800, fontSize: "clamp(1.2rem, 2.5vw, 1.8rem)", color: "#ffffff" }}>{text.cta}</p>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 12, marginTop: 20 }}>
                 <Link
                   href="/reservation"

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import JsonLd from "@/app/components/seo/JsonLd";
 import { SITE_URL, absoluteUrl, getPageByPath, plainText } from "@/src/lib/publicFirestore";
+import { cleanCmsHtml } from "@/src/lib/cmsHtml";
 import CmsSlugClient from "./CmsSlugClient";
 
 export const revalidate = 300;
@@ -65,7 +66,7 @@ export default async function CmsSlugPage({ params }) {
   return (
     <>
       <JsonLd data={structured} />
-      <CmsSlugClient initialPage={page} />
+      <CmsSlugClient initialPage={page ? { ...page, body: cleanCmsHtml(page.body) } : page} />
     </>
   );
 }

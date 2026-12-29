@@ -5,6 +5,7 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import StaticPageShell from "./StaticPageShell";
 import { db } from "@/app/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
+import { cleanCmsHtml } from "@/src/lib/cmsHtml";
 
 function pickPageDoc(docs = []) {
   if (!docs.length) return null;
@@ -65,7 +66,7 @@ export default function StaticPageFirebase({
       articleMaxWidth={articleMaxWidth}
     >
       {resolved.body ? (
-        <div className="article-body" dangerouslySetInnerHTML={{ __html: resolved.body }} />
+        <div className="article-body" dangerouslySetInnerHTML={{ __html: cleanCmsHtml(resolved.body) }} />
       ) : (
         children
       )}

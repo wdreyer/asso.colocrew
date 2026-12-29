@@ -10,6 +10,7 @@ import ChristmasOffer from "./components/layout/ChristmasOffer";
 import JsonLd from "./components/seo/JsonLd";
 import { SITE_URL } from "@/src/lib/publicFirestore";
 import { CONSENT_DEFAULT_SCRIPT } from "@/src/lib/consent";
+import { baloo, manrope } from "./fonts/fonts";
 
 const DESCRIPTION =
   "Colonies de vacances pour les 11-17 ans : ski, surf, eaux vives et projet artistique, en petits groupes. Association d'éducation populaire, aides CAF et VACAF acceptées.";
@@ -80,16 +81,10 @@ const WEBSITE = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr">
+    <html lang="fr" className={`${baloo.variable} ${manrope.variable}`}>
       <head>
         {/* Consent Mode v2 : tout refusé avant toute balise ; Tracking ne charge rien sans accord. */}
         <script id="consent-default" dangerouslySetInnerHTML={{ __html: CONSENT_DEFAULT_SCRIPT }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap"
-        />
         <JsonLd data={ORGANIZATION} />
         <JsonLd data={WEBSITE} />
       </head>

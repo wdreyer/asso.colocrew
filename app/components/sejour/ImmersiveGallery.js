@@ -139,7 +139,7 @@ export default function ImmersiveGallery({ images = [] }) {
       <section style={{ maxWidth: 1480, margin: "0 auto", padding: "8px 32px 0" }}>
         <h2
           style={{
-            fontFamily: '"Baloo 2", cursive',
+            fontFamily: 'var(--font-baloo), cursive',
             fontSize: "clamp(1.3rem, 2.5vw, 1.8rem)",
             fontWeight: 800,
             color: "#24173d",

@@ -1,4 +1,4 @@
-/* Polices Baloo 2 et Manrope : chargées par <link> dans app/layout.js (évite l’@import bloquant). */
+/* Polices Baloo 2 et Manrope : hébergées sur le site (app/fonts/fonts.js), variables --font-baloo et --font-manrope. */
 @import "tailwindcss";
 
 /* Tailwind 4 ne met plus de curseur main sur les boutons : on le rétablit pour tout le site. */
@@ -21,11 +21,11 @@
 }
 
 .test-inter {
-  font-family: "Manrope", sans-serif !important;
+  font-family: var(--font-manrope), sans-serif !important;
 }
 
 .test-poppins {
-  font-family: "Baloo 2", cursive !important;
+  font-family: var(--font-baloo), cursive !important;
 }
 
 .test-montserrat {
@@ -34,7 +34,7 @@
 
 .font-inter,
 .font-body {
-  font-family: "Manrope", sans-serif !important;
+  font-family: var(--font-manrope), sans-serif !important;
 }
 
 .font-montserrat {
@@ -54,7 +54,7 @@
 }
 
 body {
-  font-family: "Manrope", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-family: var(--font-manrope), "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
   color: #24173d;
   background: #ffffff;
   overflow-x: clip;
@@ -69,14 +69,14 @@ h6,
 .font-title,
 .font-poppins,
 .font-display {
-  font-family: "Baloo 2", cursive;
+  font-family: var(--font-baloo), cursive;
 }
 
 a,
 button,
 .font-inter,
 .font-body {
-  font-family: "Manrope", sans-serif !important;
+  font-family: var(--font-manrope), sans-serif !important;
 }
 
 @layer utilities {

@@ -210,7 +210,7 @@ function LandingSelector() {
           <p style={{ margin: "0 0 12px", fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.22em", color: "rgba(255,255,255,0.55)", textTransform: "uppercase" }}>
             Saison 2027 · Réservations ouvertes
           </p>
-          <h1 style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "clamp(1.8rem, 4vw, 2.8rem)", color: "#fff", margin: "0 0 12px", lineHeight: 1.15 }}>
+          <h1 style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "clamp(1.8rem, 4vw, 2.8rem)", color: "#fff", margin: "0 0 12px", lineHeight: 1.15 }}>
             Choisissez votre séjour
           </h1>
           <p style={{ margin: 0, fontSize: "1rem", color: "rgba(255,255,255,0.68)", fontWeight: 500 }}>
@@ -223,7 +223,7 @@ function LandingSelector() {
 
           {/* Étape 1 : choix du séjour */}
           <div style={{ marginBottom: 40 }}>
-            <p style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 700, fontSize: "1.05rem", color: "#1f1640", margin: "0 0 16px", display: "flex", alignItems: "center", gap: 10 }}>
+            <p style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 700, fontSize: "1.05rem", color: "#1f1640", margin: "0 0 16px", display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, borderRadius: "50%", background: "#B8336A", color: "#fff", fontSize: "0.8rem", fontWeight: 800, flexShrink: 0 }}>1</span>
               Quel séjour vous intéresse ?
             </p>
@@ -255,7 +255,7 @@ function LandingSelector() {
                     )}
                   </div>
                   <div style={{ padding: "14px 16px 16px" }}>
-                    <p style={{ margin: "0 0 4px", fontFamily: '"Baloo 2", cursive', fontWeight: 800, fontSize: "1rem", color: "#1f1640" }}>{s.name}</p>
+                    <p style={{ margin: "0 0 4px", fontFamily: 'var(--font-baloo), cursive', fontWeight: 800, fontSize: "1rem", color: "#1f1640" }}>{s.name}</p>
                     <p style={{ margin: 0, fontSize: "0.78rem", color: "#7d748f", fontWeight: 500 }}>{s.sub}</p>
                   </div>
                 </div>
@@ -272,7 +272,7 @@ function LandingSelector() {
                 <>
                   {/* Dates */}
                   <div>
-                    <p style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 700, fontSize: "1.05rem", color: "#1f1640", margin: "0 0 12px", display: "flex", alignItems: "center", gap: 10 }}>
+                    <p style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 700, fontSize: "1.05rem", color: "#1f1640", margin: "0 0 12px", display: "flex", alignItems: "center", gap: 10 }}>
                       <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, borderRadius: "50%", background: "#B8336A", color: "#fff", fontSize: "0.8rem", fontWeight: 800, flexShrink: 0 }}>2</span>
                       Quelle session vous intéresse ?
                     </p>
@@ -380,7 +380,7 @@ function LandingSelector() {
 
                   {/* Tranche d'âge */}
                   <div>
-                    <p style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 700, fontSize: "1.05rem", color: "#1f1640", margin: "0 0 12px", display: "flex", alignItems: "center", gap: 10 }}>
+                    <p style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 700, fontSize: "1.05rem", color: "#1f1640", margin: "0 0 12px", display: "flex", alignItems: "center", gap: 10 }}>
                       <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, borderRadius: "50%", background: "#B8336A", color: "#fff", fontSize: "0.8rem", fontWeight: 800, flexShrink: 0 }}>3</span>
                       Tranche d'âge de votre enfant
                     </p>
@@ -399,7 +399,7 @@ function LandingSelector() {
                   {/* Transport */}
                   {stations.length > 0 && (
                     <div>
-                      <p style={{ fontFamily: '"Baloo 2", cursive', fontWeight: 700, fontSize: "1.05rem", color: "#1f1640", margin: "0 0 12px", display: "flex", alignItems: "center", gap: 10 }}>
+                      <p style={{ fontFamily: 'var(--font-baloo), cursive', fontWeight: 700, fontSize: "1.05rem", color: "#1f1640", margin: "0 0 12px", display: "flex", alignItems: "center", gap: 10 }}>
                         <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, borderRadius: "50%", background: "#B8336A", color: "#fff", fontSize: "0.8rem", fontWeight: 800, flexShrink: 0 }}>4</span>
                         Transport (optionnel)
                       </p>
@@ -556,7 +556,7 @@ function ProcessingModal({ image, sejourName }) {
             <Spinner />
           </div>
           <div>
-            <h2 className="text-lg font-extrabold mb-1" style={{ color: "#1e1040", fontFamily: '"Baloo 2", cursive' }}>
+            <h2 className="text-lg font-extrabold mb-1" style={{ color: "#1e1040", fontFamily: 'var(--font-baloo), cursive' }}>
               Estimation en cours…
             </h2>
             <p className="text-sm leading-relaxed" style={{ color: "#6b5f82" }}>
