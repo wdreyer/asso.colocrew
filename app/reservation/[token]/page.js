@@ -7,6 +7,7 @@ import FamilyCafSection from "./FamilyCafSection";
 import FamilyDocumentsSection from "./FamilyDocumentsSection";
 import FamilyRegistrationDossier from "./FamilyRegistrationDossier";
 import { normalizeReservationStatus } from "@/src/lib/reservations";
+import { calendarDate } from "@/src/lib/calendarDate";
 
 import {
   FaCalendarAlt,
@@ -33,6 +34,8 @@ export default function ReservationPage({ params }) {
   const [chargement, setChargement] = useState(true);
   const [loadingDeposit, setLoadingDeposit] = useState(false);
   const [loadError, setLoadError] = useState("");
+  // Un dossier envoyé depuis le formulaire en ligne doit apparaître tout de suite dans les pièces.
+  const [documentsVersion, setDocumentsVersion] = useState(0);
 
   useEffect(() => {
     if (!token) return;
@@ -112,9 +115,10 @@ export default function ReservationPage({ params }) {
     transport,
   } = reservation || {};
 
-  const formatDateFR = (isoString) => {
+  // `day` : date de calendrier (jour du séjour), le même jour dans tous les fuseaux horaires.
+  const formatDateFR = (isoString, day = false) => {
     if (!isoString) return "Non renseignée";
-    const d = new Date(isoString);
+    const d = day ? calendarDate(isoString) : new Date(isoString);
     if (isNaN(d.getTime())) return isoString;
     return d.toLocaleDateString("fr-FR", {
       day: "numeric",
@@ -126,8 +130,8 @@ export default function ReservationPage({ params }) {
   const createdAtFr = formatDateFR(createdAt);
   const sejourTitle = sejour?.name || sejour?.urlSejour || "N/A";
   const ageGroup = sejour?.ageGroup || "N/A";
-  const startDate = formatDateFR(sejour?.startDate);
-  const endDate = formatDateFR(sejour?.endDate);
+  const startDate = formatDateFR(sejour?.startDate, true);
+  const endDate = formatDateFR(sejour?.endDate, true);
 
   const formatMontant = (val) => {
     if (val === undefined || val === null || val === "") return "N/A";
@@ -224,8 +228,8 @@ export default function ReservationPage({ params }) {
 
         {["pending", "validated"].includes(normalizeReservationStatus(status)) && (
           <>
-            <FamilyRegistrationDossier reservation={reservation} />
-            <FamilyDocumentsSection key={"documents-" + token} token={token} />
+            <FamilyRegistrationDossier reservation={reservation} token={token} onSent={() => setDocumentsVersion((version) => version + 1)} />
+            <FamilyDocumentsSection key={"documents-" + token + "-" + documentsVersion} token={token} />
           </>
         )}
 
