@@ -17,6 +17,7 @@ import {
 import { auth, db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import WhatsAppLink, { WHATSAPP_NUMBER } from "./WhatsAppLink";
+import { trackEvent } from "@/src/lib/consent";
 import { formatAgesLabel, formatSessionsLabel, usePublicSejours } from "@/src/lib/usePublicSejours";
 import { formatHolidayZones, sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 import { PROMO_CAMPAIGN, findPromoCode, promoCampaignActive } from "@/src/lib/promoCodes";
@@ -553,6 +554,7 @@ function ContactWidget() {
         }),
       });
       setStatus(res.ok ? "sent" : "error");
+      if (res.ok) trackEvent("contact_envoye");
     } catch {
       setStatus("error");
     }

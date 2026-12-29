@@ -101,7 +101,7 @@ export default function GenericSejour({ sejourData, feedback }) {
           fill
           priority
           sizes="100vw"
-          quality={92}
+          quality={80}
           className={isOviveHero ? "object-cover scale-105 blur-[2px]" : "object-cover"}
         />
         {isOviveHero ? (
