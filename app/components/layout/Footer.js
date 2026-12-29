@@ -1,5 +1,6 @@
 ﻿import Link from "next/link";
 import WhatsAppLink, { WHATSAPP_NUMBER } from "./WhatsAppLink";
+import ManageCookiesButton from "./ManageCookiesButton";
 
 const legalLinks = [
   { href: "/conditions-generales-de-ventes", label: "Conditions générales de vente" },
@@ -36,6 +37,7 @@ export default function Footer() {
                   {link.label}
                 </Link>
               ))}
+              <ManageCookiesButton className="self-start text-left transition-colors hover:text-white" />
             </nav>
           </div>
 

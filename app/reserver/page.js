@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { doc, getDoc } from "firebase/firestore";
 import { calendarDate } from "@/src/lib/calendarDate";
+import { trackEventBeforeLeaving } from "@/src/lib/consent";
+import { sejourSlug } from "@/src/lib/sejourUrls";
 import { db } from "@/app/firebase";
 import Image from "next/image";
 import Link from "next/link";
@@ -627,6 +629,8 @@ function ReservationForm({
   const [sejour,      setSejour]      = useState(null);
   const [loading,     setLoading]     = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Un envoi à la fois (double clic) : l'état React arrive trop tard pour bloquer le second clic.
+  const submittingRef = useRef(false);
   const [sejourId,    setSejourId]    = useState("");
   const [sessionFill, setSessionFill] = useState(new Map());
 
@@ -740,7 +744,8 @@ function ReservationForm({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validateForm()) return;
+    if (submittingRef.current || !validateForm()) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const fd = new FormData();
@@ -767,12 +772,17 @@ function ReservationForm({
       const res = await fetch("/api/reservation", { method: "POST", body: fd });
       if (!res.ok) throw new Error("Erreur lors de l'enregistrement.");
       const { tokenUnique } = await res.json();
+      if (!tokenUnique) throw new Error("Réponse du serveur incomplète.");
+      // Conversion Google Ads : seulement après la réponse de succès, une fois par envoi, sans donnée
+      // personnelle ; la page suivante (dossier famille) ne charge aucun traceur, on attend donc ici.
+      await trackEventBeforeLeaving("estimation_envoyee", { sejour: sejourSlug(sejour), ville_depart: urlDepartureCity });
       window.location.assign(`/reservation/${tokenUnique}?justCreated=true`);
       // Ne pas appeler setIsSubmitting(false) ici — la modale reste affichée jusqu'à navigation complète
       return;
     } catch (err) {
       console.error(err);
       alert("Une erreur est survenue, veuillez réessayer.");
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

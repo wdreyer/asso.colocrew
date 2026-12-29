@@ -112,6 +112,10 @@ export default function Page() {
               (ex. hébergement, services de paiement, assurances).
             </li>
             <li>
+              À Google (Google Ads), uniquement si vous l’acceptez dans le bandeau cookies, pour
+              mesurer l’efficacité de nos annonces (voir la section 8).
+            </li>
+            <li>
               Aux autorités administratives ou judiciaires, conformément à la loi.
             </li>
           </ul>
@@ -164,18 +168,52 @@ export default function Page() {
         </section>
   
         {/* 8. COOKIES */}
-        <section className="mt-8">
+        <section id="cookies" className="mt-8 scroll-mt-32">
           <h2 className="text-xl font-semibold mb-3">8. Cookies et traceurs</h2>
           <p className="mb-4">
-            Nous utilisons éventuellement des cookies ou traceurs pour améliorer votre 
-            expérience de navigation, mesurer l’audience du site ou encore proposer des 
-            contenus adaptés à vos centres d’intérêt. Vous pouvez configurer votre navigateur 
-            pour refuser les cookies ou être alerté lorsque des cookies sont envoyés. 
-            Le refus des cookies peut cependant impacter le bon fonctionnement de certaines 
-            fonctionnalités du site.
+            À votre première visite, un bandeau vous demande votre accord. Sans accord, aucun
+            traceur publicitaire n’est chargé ni déposé : refuser est aussi simple qu’accepter et
+            n’empêche pas d’utiliser le site ni de réserver.
+          </p>
+          <div className="mb-4 overflow-x-auto">
+            <table className="w-full min-w-[36rem] border-collapse text-sm">
+              <thead>
+                <tr className="bg-gray-100 text-left">
+                  <th className="border border-gray-200 p-2">Traceur</th>
+                  <th className="border border-gray-200 p-2">Finalité</th>
+                  <th className="border border-gray-200 p-2">Durée</th>
+                  <th className="border border-gray-200 p-2">Destinataire</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="border border-gray-200 p-2"><strong>Mémorisation de votre choix</strong> (stockage du navigateur « colocrew_consent »)</td>
+                  <td className="border border-gray-200 p-2">Retenir votre accord ou votre refus. Nécessaire, sans accord préalable.</td>
+                  <td className="border border-gray-200 p-2">6 mois, puis le bandeau vous est de nouveau présenté</td>
+                  <td className="border border-gray-200 p-2">ColoCrew uniquement (reste dans votre navigateur)</td>
+                </tr>
+                <tr>
+                  <td className="border border-gray-200 p-2"><strong>Google Ads</strong>, chargé par Google Tag Manager (cookies « _gcl_* »)</td>
+                  <td className="border border-gray-200 p-2">Catégorie <em>Publicité</em> : mesurer si une visite venue de nos annonces Google (programme Ad Grants pour les associations) aboutit à une demande d’estimation. Seulement avec votre accord.</td>
+                  <td className="border border-gray-200 p-2">90 jours au plus selon Google</td>
+                  <td className="border border-gray-200 p-2">Google Ireland Limited ; transfert possible vers Google LLC (États-Unis), encadré par le Data Privacy Framework</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="mb-4">
+            Les événements transmis à Google Ads indiquent seulement le séjour et la ville de départ
+            choisis : jamais votre nom, votre e-mail, votre téléphone, la date de naissance de
+            l’enfant, votre quotient familial ni votre numéro d’allocataire. Aucun traceur n’est
+            chargé sur votre espace de réservation, ni sur les espaces réservés à notre équipe.
+          </p>
+          <p className="mb-4">
+            <strong>Changer d’avis ou retirer votre accord :</strong> cliquez sur « Gérer mes cookies »,
+            en bas de chaque page. Le retrait arrête aussitôt les traceurs et supprime leurs cookies.
+            Vous pouvez aussi bloquer les cookies depuis les réglages de votre navigateur.
           </p>
         </section>
-  
+
         {/* 9. MISE À JOUR DE LA POLITIQUE */}
         <section className="mt-8">
           <h2 className="text-xl font-semibold mb-3">9. Mise à jour de la Politique</h2>
