@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { prepareReservationMail, sendReservationMail } from "@/src/lib/reservationMailHistory";
+import { formatStayDate, stayYearMonth } from "@/src/lib/stayDates";
 
 /**
  * POST /api/send-email-reservation
@@ -137,13 +138,7 @@ function buildReservationEmail({
 
   const formatDateFR = (isoString) => {
     if (!isoString) return "Non renseignée";
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return isoString;
-    return d.toLocaleDateString("fr-FR", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
+    return formatStayDate(isoString) || isoString;
   };
 
   // Détails du séjour
@@ -183,10 +178,10 @@ function buildReservationEmail({
       : "";
 
   // Saison affichée dans l'en-tête, déduite de la date de début de la session
-  const sessionStart = new Date(sejour?.startDate || "");
-  const seasonLabel = Number.isNaN(sessionStart.getTime())
+  const sessionStart = stayYearMonth(sejour?.startDate);
+  const seasonLabel = !sessionStart
     ? ""
-    : `${sessionStart.getMonth() >= 5 && sessionStart.getMonth() <= 8 ? "Été" : "Saison"} ${sessionStart.getFullYear()}`;
+    : `${sessionStart.month >= 6 && sessionStart.month <= 9 ? "Été" : "Saison"} ${sessionStart.year}`;
 
   // Session complète : pas d'acompte, la demande attend qu'une place se libère
   const waitlistBlock = `

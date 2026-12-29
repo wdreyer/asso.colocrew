@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { formatStayDate } from "@/src/lib/stayDates";
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 export async function POST(request) {
@@ -33,14 +34,7 @@ export async function POST(request) {
     // 🔄 Fonction de formatage des dates
     const formatDateFR = (isoString) => {
       if (!isoString) return "Non renseignée";
-      const d = new Date(isoString);
-      return isNaN(d.getTime())
-        ? isoString
-        : d.toLocaleDateString("fr-FR", {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          });
+      return formatStayDate(isoString) || isoString;
     };
 
     const startDateFR = formatDateFR(startDate);

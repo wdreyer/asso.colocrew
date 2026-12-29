@@ -1,5 +1,6 @@
 import { seasonOfDate } from './seasonDate';
 import { isDatedStaySession, stayInOperations } from "./stayLifecycle";
+import { formatStayRange, stayDay } from "./stayDates";
 
 /**
  * A session is one entry of `sejours/{id}.dates`. Its identifier is stored on the entry (`id`) and
@@ -75,13 +76,8 @@ function dayCount(startDate, endDate) {
 
 /** "6 – 17 juil. 2027", "27 févr. – 5 mars 2027" */
 export function formatDateRange(startDate, endDate) {
-  const start = new Date(`${startDate}T12:00:00`);
-  const end = new Date(`${endDate || startDate}T12:00:00`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
-  const endLabel = end.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
-  const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
-  const startLabel = sameMonth ? String(start.getDate()) : start.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
-  return `${startLabel} – ${endLabel}`;
+  if (!stayDay(startDate) || !stayDay(endDate || startDate)) return "";
+  return formatStayRange(startDate, endDate || startDate);
 }
 
 /**

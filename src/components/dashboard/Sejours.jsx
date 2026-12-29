@@ -18,6 +18,7 @@ import { formatPriceRange, resolveSejourPriceRange } from "@/src/lib/pricing";
 import { useAuth } from "@/src/contexts/AuthContext";
 import { isDatedStaySession, stayInOperations, stayVisibility as getVisibility } from "@/src/lib/stayLifecycle";
 import StayLifecycleDialog, { changeStayLifecycle } from "./StayLifecycleDialog";
+import { formatStayDate } from "@/src/lib/stayDates";
 
 function firstDate(item) {
   const dates = (Array.isArray(item?.dates) ? item.dates : []).filter(isDatedStaySession);
@@ -26,11 +27,7 @@ function firstDate(item) {
     String(a.startDate).localeCompare(String(b.startDate)),
   );
   return sorted[0]?.startDate
-    ? new Date(sorted[0].startDate).toLocaleDateString("fr-FR", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
+    ? formatStayDate(sorted[0].startDate, { day: "numeric", month: "short", year: "numeric" })
     : null;
 }
 

@@ -5,7 +5,7 @@ import { FaCalendarAlt, FaMoneyBillWave, FaTrain } from "react-icons/fa";
 import { extractPriceRange, formatPriceNumber } from "@/src/lib/pricing";
 import { fetchSessionFill, isSessionFull, isSessionLimited } from "@/src/lib/availability";
 import { ageLabel } from "@/src/lib/ages";
-import { calendarDate } from "@/src/lib/calendarDate";
+import { formatStayDate } from "@/src/lib/stayDates";
 import { formatHolidayZones, sessionHolidayZones } from "@/src/lib/schoolHolidays";
 
 const SUR_PLACE_LABEL = "Sur place";
@@ -44,27 +44,9 @@ function getStationOptions(stations = []) {
 
 function dateOptionLabel(option) {
   if (typeof option === "object") {
-    const start = calendarDate(option.startDate);
-    const end = calendarDate(option.endDate);
-    return `${start.toLocaleDateString("fr-FR", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    })} au ${end.toLocaleDateString("fr-FR", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    })}`;
+    return `${formatStayDate(option.startDate)} au ${formatStayDate(option.endDate)}`;
   }
-  const asDate = calendarDate(option);
-  if (!Number.isNaN(asDate.getTime())) {
-    return asDate.toLocaleDateString("fr-FR", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-  }
-  return option;
+  return formatStayDate(option) || option;
 }
 
 export default function BottomReservationBar({

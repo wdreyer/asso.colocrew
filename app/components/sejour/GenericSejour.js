@@ -8,7 +8,7 @@ import { bookableSessions, isSessionFull, isSessionLimited } from "@/src/lib/ava
 import { ageGroupsLabel } from "@/src/lib/ages";
 import { formatHolidayZones, sessionHolidayZones, sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 import { formatSessionRange } from "@/src/lib/usePublicSejours";
-import { calendarDate } from "@/src/lib/calendarDate";
+import { formatStayMonth } from "@/src/lib/stayDates";
 
 function InfoPill({ icon: Icon, text }) {
   if (!text) return null;
@@ -26,10 +26,7 @@ function formatMonthRange(dates) {
 
   const months = dates.flatMap((item) => {
     if (!item?.startDate || !item?.endDate) return [];
-    return [
-      calendarDate(item.startDate).toLocaleDateString("fr-FR", { month: "long" }),
-      calendarDate(item.endDate).toLocaleDateString("fr-FR", { month: "long" }),
-    ];
+    return [formatStayMonth(item.startDate), formatStayMonth(item.endDate)];
   });
 
   return [...new Set(months)]
