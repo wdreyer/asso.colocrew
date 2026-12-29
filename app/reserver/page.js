@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { doc, getDoc } from "firebase/firestore";
+import { calendarDate } from "@/src/lib/calendarDate";
 import { db } from "@/app/firebase";
 import Image from "next/image";
 import Link from "next/link";
@@ -98,7 +99,7 @@ const CSS_LANDING = `
 /* ─── Helpers ─── */
 function formatDateFR(isoString) {
   if (!isoString) return "";
-  const d = new Date(isoString);
+  const d = calendarDate(isoString);
   if (isNaN(d.getTime())) return isoString;
   return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 }

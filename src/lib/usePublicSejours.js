@@ -5,6 +5,7 @@ import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { isHiddenSejour, upcomingSessions } from "@/src/lib/availability";
+import { calendarDate } from "@/src/lib/calendarDate";
 
 const firstStart = (sejour) => String(sejour.dates[0]?.startDate || "").slice(0, 10);
 
@@ -44,8 +45,8 @@ export function formatAgesLabel(ageGroups) {
 
 /** "13 – 19 févr. 2027", "27 févr. – 5 mars 2027" */
 export function formatSessionRange(session) {
-  const start = new Date(session?.startDate);
-  const end = new Date(session?.endDate);
+  const start = calendarDate(session?.startDate);
+  const end = calendarDate(session?.endDate);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
   const endLabel = end.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
   const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
@@ -61,7 +62,7 @@ export function formatSessionsLabel(sessions) {
   const months = [];
   let year = "";
   (Array.isArray(sessions) ? sessions : []).forEach((session) => {
-    const start = new Date(session?.startDate);
+    const start = calendarDate(session?.startDate);
     if (Number.isNaN(start.getTime())) return;
     const month = start.toLocaleDateString("fr-FR", { month: "long" });
     year = String(start.getFullYear());

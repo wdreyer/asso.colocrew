@@ -10,6 +10,7 @@ import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { isPublicSejour, isSessionFull, isSessionLimited, upcomingSessions } from "@/src/lib/availability";
 import { sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 import { formatSessionRange } from "@/src/lib/usePublicSejours";
+import { calendarDate } from "@/src/lib/calendarDate";
 import { sejourPath } from "@/src/lib/sejourUrls";
 import HolidayZoneChips from "../sejour/HolidayZoneChips";
 
@@ -646,8 +647,8 @@ function formatSejourDatesForTrip(sejour) {
   if (!entries.length) return "";
   const months = entries
     .flatMap((item) => {
-      const start = item?.startDate ? new Date(item.startDate) : null;
-      const end = item?.endDate ? new Date(item.endDate) : null;
+      const start = item?.startDate ? calendarDate(item.startDate) : null;
+      const end = item?.endDate ? calendarDate(item.endDate) : null;
       const list = [];
       if (start && !Number.isNaN(start.getTime())) {
         list.push(start.toLocaleDateString("fr-FR", { month: "long" }));
@@ -677,8 +678,8 @@ function formatPromoDateForTrip(sejour, fallback = "") {
   );
   if (isSessionFull(promoDate)) return "";
   if (!promoDate?.startDate || !promoDate?.endDate) return fallback;
-  const start = new Date(promoDate.startDate);
-  const end = new Date(promoDate.endDate);
+  const start = calendarDate(promoDate.startDate);
+  const end = calendarDate(promoDate.endDate);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return fallback;
   return `${start.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} - ${end.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`;
 }

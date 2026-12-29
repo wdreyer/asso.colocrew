@@ -5,6 +5,7 @@ import Image from "next/image";
 import { FaCalendarAlt, FaEuroSign, FaTrain, FaUserFriends } from "react-icons/fa";
 import { formatPriceNumber, formatPriceRange, resolveSejourPriceRange } from "@/src/lib/pricing";
 import { ageLabel } from "@/src/lib/ages";
+import { calendarDate } from "@/src/lib/calendarDate";
 import { sessionHolidayZones } from "@/src/lib/schoolHolidays";
 import HolidayZoneChips from "../sejour/HolidayZoneChips";
 
@@ -18,7 +19,7 @@ export default function RecapReservation({
 }) {
   function parseDateToFR(dateStr) {
     if (!dateStr) return "";
-    const parsedDate = new Date(dateStr);
+    const parsedDate = calendarDate(dateStr);
     if (!Number.isNaN(parsedDate.getTime())) {
       return parsedDate.toLocaleDateString("fr-FR", {
         day: "numeric",

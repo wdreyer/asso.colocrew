@@ -5,6 +5,7 @@ import { FaCalendarAlt, FaMoneyBillWave, FaTrain } from "react-icons/fa";
 import { extractPriceRange, formatPriceNumber } from "@/src/lib/pricing";
 import { fetchSessionFill, isSessionFull, isSessionLimited } from "@/src/lib/availability";
 import { ageLabel } from "@/src/lib/ages";
+import { calendarDate } from "@/src/lib/calendarDate";
 import { formatHolidayZones, sessionHolidayZones } from "@/src/lib/schoolHolidays";
 
 const SUR_PLACE_LABEL = "Sur place";
@@ -43,8 +44,8 @@ function getStationOptions(stations = []) {
 
 function dateOptionLabel(option) {
   if (typeof option === "object") {
-    const start = new Date(option.startDate);
-    const end = new Date(option.endDate);
+    const start = calendarDate(option.startDate);
+    const end = calendarDate(option.endDate);
     return `${start.toLocaleDateString("fr-FR", {
       day: "numeric",
       month: "long",
@@ -55,7 +56,7 @@ function dateOptionLabel(option) {
       year: "numeric",
     })}`;
   }
-  const asDate = new Date(option);
+  const asDate = calendarDate(option);
   if (!Number.isNaN(asDate.getTime())) {
     return asDate.toLocaleDateString("fr-FR", {
       day: "numeric",

@@ -10,6 +10,7 @@ import { isPublicSejour, upcomingSessions } from "@/src/lib/availability";
 import { ageGroupsLabel, normalizeAge } from "@/src/lib/ages";
 import { HOLIDAY_ZONES, holidayZonesDetail, sessionHolidayZones, sessionsHolidayZones } from "@/src/lib/schoolHolidays";
 import { formatSessionRange } from "@/src/lib/usePublicSejours";
+import { calendarDate } from "@/src/lib/calendarDate";
 import { sejourPath } from "@/src/lib/sejourUrls";
 import HolidayZoneChips from "../components/sejour/HolidayZoneChips";
 import Spinner from "../components/layout/Spinner";
@@ -68,7 +69,7 @@ function normalizeSejour({ id, ...data }) {
   if (Array.isArray(data.dates)) {
     data.dates.forEach((dateObj) => {
       if (!dateObj?.startDate) return;
-      const start = new Date(dateObj.startDate);
+      const start = calendarDate(dateObj.startDate);
       if (Number.isNaN(start.getTime())) return;
       const monthName = start.toLocaleDateString("fr-FR", { month: "long" });
       monthSet.add(monthName.charAt(0).toUpperCase() + monthName.slice(1));
@@ -110,7 +111,7 @@ function buildSejoursList(rawDocs) {
       const dates = upcomingSessions(item.dates);
       const displayMonths = dates
         .map((dateObj) => {
-          const start = new Date(dateObj.startDate);
+          const start = calendarDate(dateObj.startDate);
           if (Number.isNaN(start.getTime())) return "";
           const monthName = start.toLocaleDateString("fr-FR", { month: "long" });
           return monthName.charAt(0).toUpperCase() + monthName.slice(1);
