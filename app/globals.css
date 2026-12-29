@@ -1,4 +1,4 @@
-﻿@import url("https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap");
+/* Polices Baloo 2 et Manrope : chargées par <link> dans app/layout.js (évite l’@import bloquant). */
 @import "tailwindcss";
 
 /* Tailwind 4 ne met plus de curseur main sur les boutons : on le rétablit pour tout le site. */

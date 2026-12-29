@@ -244,6 +244,7 @@ export default function SejourTabs({
                               src={sub.imageSrc}
                               alt={sub.title || "Section"}
                               fill
+                              sizes="(min-width: 768px) 48vw, 100vw"
                               className="object-cover transition duration-700 hover:scale-[1.03]"
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-[#1c1237]/45 via-transparent to-transparent" />

@@ -23,7 +23,7 @@ const nextConfig = {
       },
     ],
     // Tailles générées par le serveur Next.js pour les thumbnails de la médiathèque
-    deviceSizes: [640, 1080, 1920],
+    deviceSizes: [640, 828, 1080, 1200, 1920],
     imageSizes: [128, 256, 400],
     minimumCacheTTL: 60 * 60 * 24 * 30, // 30 jours
   },
