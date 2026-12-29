@@ -10,12 +10,12 @@
   margin: 0 auto;
   padding: 36px 20px 64px;
   color: var(--ink);
-  font-family: "Manrope", sans-serif;
+  font-family: var(--font-manrope), sans-serif;
 }
 
 .page h1,
 .page h2 {
-  font-family: "Baloo 2", cursive;
+  font-family: var(--font-baloo), cursive;
   color: var(--ink);
 }
 
@@ -298,7 +298,7 @@
 }
 
 .sizeLabel {
-  font-family: "Baloo 2", cursive;
+  font-family: var(--font-baloo), cursive;
   font-size: 1.1rem;
   font-weight: 800;
   line-height: 1;
@@ -425,7 +425,7 @@
 
 .priceAmount {
   margin-left: auto;
-  font-family: "Baloo 2", cursive;
+  font-family: var(--font-baloo), cursive;
   font-size: 1.2rem;
   font-weight: 800;
 }
@@ -530,7 +530,7 @@
   border-radius: 14px;
   background: var(--pink);
   color: #fff;
-  font-family: "Baloo 2", cursive;
+  font-family: var(--font-baloo), cursive;
   font-size: 1.2rem;
   font-weight: 800;
   cursor: pointer;

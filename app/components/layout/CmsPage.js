@@ -1,5 +1,6 @@
 import StaticPageFirebase from "./StaticPageFirebase";
 import { absoluteUrl, getPageByPath, plainText } from "@/src/lib/publicFirestore";
+import { cleanCmsHtml } from "@/src/lib/cmsHtml";
 
 /**
  * Page fixe dont le contenu peut venir du dashboard (collection « pages ») : lue sur le serveur,
@@ -7,7 +8,9 @@ import { absoluteUrl, getPageByPath, plainText } from "@/src/lib/publicFirestore
  */
 export default async function CmsPage({ path, ...props }) {
   const page = await getPageByPath(path);
-  return <StaticPageFirebase path={path} initialPage={page || null} {...props} />;
+  // Nettoyé dès le serveur : la page envoyée ne mentionne plus Google Fonts ni les photos originales.
+  const initialPage = page ? { ...page, body: cleanCmsHtml(page.body) } : null;
+  return <StaticPageFirebase path={path} initialPage={initialPage} {...props} />;
 }
 
 /** Titre, description et adresse canonique d'une page fixe. */

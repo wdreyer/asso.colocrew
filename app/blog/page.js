@@ -101,7 +101,7 @@ function CardFeatured({ page }) {
         <CategoryPill label={page.category} />
         <h2
           className="text-xl md:text-2xl font-extrabold leading-snug text-[#1e1040] group-hover:text-[#B8336A] transition-colors"
-          style={{ fontFamily: '"Baloo 2", cursive' }}
+          style={{ fontFamily: 'var(--font-baloo), cursive' }}
         >
           {page.title}
         </h2>
@@ -142,7 +142,7 @@ function CardMedium({ page }) {
       <div className="flex flex-col gap-2 p-5">
         <h3
           className="text-lg font-extrabold leading-snug text-[#1e1040] group-hover:text-[#B8336A] transition-colors"
-          style={{ fontFamily: '"Baloo 2", cursive' }}
+          style={{ fontFamily: 'var(--font-baloo), cursive' }}
         >
           {page.title}
         </h3>
@@ -177,7 +177,7 @@ function CardSmall({ page }) {
         <CategoryPill label={page.category} />
         <h4
           className="text-[0.95rem] font-extrabold leading-snug text-[#1e1040] group-hover:text-[#B8336A] transition-colors line-clamp-2"
-          style={{ fontFamily: '"Baloo 2", cursive' }}
+          style={{ fontFamily: 'var(--font-baloo), cursive' }}
         >
           {page.title}
         </h4>
@@ -254,7 +254,7 @@ export default function BlogPage() {
               </p>
               <h1
                 className="text-[2.8rem] md:text-[4rem] font-extrabold leading-[0.95] text-[#1e1040]"
-                style={{ fontFamily: '"Baloo 2", cursive' }}
+                style={{ fontFamily: 'var(--font-baloo), cursive' }}
               >
                 {config.title}
               </h1>

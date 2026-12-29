@@ -54,7 +54,7 @@ export default function StaticPageShell({
               <h1
                 className="font-extrabold text-white leading-[1.1] drop-shadow"
                 style={{
-                  fontFamily: '"Baloo 2", cursive',
+                  fontFamily: 'var(--font-baloo), cursive',
                   fontSize: "clamp(2rem, 5.5vw, 3.5rem)",
                 }}
               >

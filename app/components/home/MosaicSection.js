@@ -80,7 +80,7 @@ export default function MosaicSection() {
       <style>{CSS}</style>
 
       <h2 style={{
-        fontFamily: '"Baloo 2", cursive',
+        fontFamily: 'var(--font-baloo), cursive',
         fontSize: "clamp(1.3rem, 2.5vw, 1.8rem)",
         fontWeight: 800,
         color: "#24173d",

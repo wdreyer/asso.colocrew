@@ -79,7 +79,7 @@ const injectCss = `
   /* ── Logo ── */
   .hdr-logo-img { height: 54px; width: auto; }
   .hdr-logo-name {
-    margin: 0; font-family: "Baloo 2", cursive; font-weight: 800;
+    margin: 0; font-family: var(--font-baloo), cursive; font-weight: 800;
     color: #2a2050; line-height: 1; font-size: 36px;
   }
   .hdr-logo-sub {
@@ -327,7 +327,7 @@ function SejoursDropdown({ open }) {
               <div style={{ padding: "14px 18px 16px" }}>
                 <p className="hdr-card-title" style={{
                   margin: "0 0 4px",
-                  fontFamily: '"Baloo 2", cursive',
+                  fontFamily: 'var(--font-baloo), cursive',
                   fontWeight: 800, fontSize: "1rem",
                   color: "#1f1640", lineHeight: 1.25,
                   transition: "color 0.18s",

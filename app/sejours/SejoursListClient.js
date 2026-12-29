@@ -225,7 +225,7 @@ export default function SejoursList({ initialSejours = null }) {
             </p>
             <h1
               className="text-4xl font-extrabold text-[#24173d] md:text-5xl"
-              style={{ fontFamily: '"Baloo 2", cursive' }}
+              style={{ fontFamily: 'var(--font-baloo), cursive' }}
             >
               Nos séjours
             </h1>
@@ -335,7 +335,7 @@ export default function SejoursList({ initialSejours = null }) {
                       <div className="absolute inset-x-0 bottom-0 p-5">
                         <h2
                           className="text-3xl font-extrabold text-white"
-                          style={{ fontFamily: '"Baloo 2", cursive' }}
+                          style={{ fontFamily: 'var(--font-baloo), cursive' }}
                         >
                           {sejour.name}
                         </h2>

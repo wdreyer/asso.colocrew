@@ -7,6 +7,7 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/app/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import StaticPageShell from "@/app/components/layout/StaticPageShell";
+import { cleanCmsHtml } from "@/src/lib/cmsHtml";
 
 function toMillis(value) {
   if (value?.toMillis) return value.toMillis();
@@ -81,7 +82,7 @@ export default function RootDynamicPage({ initialPage = null }) {
         <Link href="/" className="text-sm font-semibold text-[#A45A86] hover:underline">
           ← Retour à l'accueil
         </Link>
-        <h1 className="mt-4 text-3xl font-extrabold" style={{ fontFamily: '"Baloo 2", cursive' }}>
+        <h1 className="mt-4 text-3xl font-extrabold" style={{ fontFamily: 'var(--font-baloo), cursive' }}>
           Page introuvable
         </h1>
       </main>
@@ -99,7 +100,7 @@ export default function RootDynamicPage({ initialPage = null }) {
     >
       <div className="article-body">
         {String(page.body || "").trim() ? (
-          <div dangerouslySetInnerHTML={{ __html: String(page.body || "") }} />
+          <div dangerouslySetInnerHTML={{ __html: cleanCmsHtml(page.body) }} />
         ) : (
           <p>Aucun contenu pour cette page.</p>
         )}
