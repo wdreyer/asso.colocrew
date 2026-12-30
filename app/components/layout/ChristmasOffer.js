@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FaArrowRight, FaCheck, FaRegCopy, FaTimes } from "react-icons/fa";
-import { PROMO_CAMPAIGN, findPromoCode, promoCampaignActive, rememberPromoCode } from "@/src/lib/promoCodes";
+import { PROMO_CAMPAIGN, findPromoCode, promoCampaignActive, promoCampaignEndLabel, promoCoversSejour, rememberPromoCode } from "@/src/lib/promoCodes";
 import { formatAgesLabel, formatSessionsLabel, usePublicSejours } from "@/src/lib/usePublicSejours";
 import { sejourPath } from "@/src/lib/sejourUrls";
 
@@ -99,7 +99,8 @@ export default function ChristmasOffer() {
       setCopied(false);
     }
   };
-  const list = (sejours || []).slice(0, 3);
+  // Seuls les séjours concernés par le code (hiver 2027).
+  const list = (sejours || []).filter((sejour) => promoCoversSejour(promo.code, sejour)).slice(0, 3);
   // Un seul séjour en ligne : l'offre mène droit à sa page, où se trouve la réservation.
   const featured = list.length === 1 ? list[0] : null;
 
@@ -124,7 +125,7 @@ export default function ChristmasOffer() {
           </div>
           <div className="absolute inset-x-0 bottom-0 p-5 text-white">
             <p className="font-title text-5xl font-bold leading-none sm:text-6xl">−{promo.value}&nbsp;%</p>
-            <p className="mt-1 text-sm font-semibold text-white/85">sur tous les séjours de la saison 2027</p>
+            <p className="mt-1 text-sm font-semibold text-white/85">sur les {promo.scope || "séjours 2027"}</p>
           </div>
         </div>
 
@@ -135,7 +136,7 @@ export default function ChristmasOffer() {
             </p>
             <h2 id="cc-offer-title" className="font-title mt-1 text-[1.65rem] font-bold leading-tight text-[#24173D]">Un séjour à glisser sous le sapin</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#5b4d6b]">
-              Pour Noël, offrez-leur une colo : {promo.value}&nbsp;% de moins sur le prix du séjour, cumulable avec la remise fratrie.
+              Pour Noël, offrez-leur une colo : {promo.value}&nbsp;% de moins sur le prix du séjour, cumulable avec la remise fratrie. Offre valable jusqu&apos;au {promoCampaignEndLabel()} inclus.
             </p>
           </div>
 

@@ -45,8 +45,8 @@ export default function CookieBanner() {
 
   return (
     <section role="dialog" aria-modal="false" aria-labelledby="cookie-banner-title" aria-describedby="cookie-banner-text"
-      className="fixed inset-x-0 bottom-0 z-[70] border-t border-[#ecd9e4] bg-white text-[#24173D] shadow-[0_-10px_30px_rgba(36,23,61,0.16)] sm:inset-x-auto sm:bottom-4 sm:left-4 sm:max-w-md sm:rounded-2xl sm:border">
-      <div className="max-h-[80vh] overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5">
+      className="fixed inset-x-0 bottom-[var(--bottom-bar-height,0px)] z-[70] border-t border-[#ecd9e4] bg-white text-[#24173D] shadow-[0_-10px_30px_rgba(36,23,61,0.16)] sm:inset-x-auto sm:bottom-[calc(var(--bottom-bar-height,0px)+1rem)] sm:left-4 sm:max-w-md sm:rounded-2xl sm:border">
+      <div className="max-h-[calc(80vh-var(--bottom-bar-height,0px))] overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5">
         <h2 id="cookie-banner-title" ref={titleRef} tabIndex={-1} className="text-base font-bold outline-none">Vos choix sur les cookies</h2>
         <p id="cookie-banner-text" className="mt-1.5 text-sm leading-relaxed text-[#514361]">
           Avec votre accord, nous mesurons l’efficacité de nos annonces Google (programme Ad Grants pour les associations).

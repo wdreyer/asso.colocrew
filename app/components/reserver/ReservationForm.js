@@ -1,10 +1,12 @@
 "use client";
 
 import { FaChild, FaUserShield } from "react-icons/fa";
-import { findPromoCode } from "@/src/lib/promoCodes";
+import { findPromoCode, promoCodeIssue, describePromoCode } from "@/src/lib/promoCodes";
 
-export default function ReservationForm({ formData, handleChange }) {
-  const promo = findPromoCode(formData.legal.promoCode);
+export default function ReservationForm({ formData, handleChange, startDate = "" }) {
+  const promo = findPromoCode(formData.legal.promoCode, { startDate });
+  const promoIssue = promoCodeIssue(formData.legal.promoCode, { startDate });
+  const promoScope = describePromoCode(formData.legal.promoCode)?.scope || "";
 
   // Gestion spécifique pour le fichier justificatif avec design amélioré
   const handleFileChange = (e) => {
@@ -325,6 +327,11 @@ export default function ReservationForm({ formData, handleChange }) {
               {promo && (
                 <span className="text-sm text-green-600 font-semibold">
                   🎉 Réduction de {promo.kind === "percent" ? promo.value + " % sur le séjour" : promo.value + " €"}
+                </span>
+              )}
+              {promoIssue && (
+                <span className="text-sm font-semibold text-[#9a3412]">
+                  {promoIssue === "expired" ? "Ce code n'est plus valable : l'offre est terminée." : `Ce code est réservé aux ${promoScope || "autres séjours"}.`}
                 </span>
               )}
             </div>

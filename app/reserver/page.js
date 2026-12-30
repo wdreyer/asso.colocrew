@@ -658,7 +658,8 @@ function ReservationForm({
 
   // Code venu de l'offre du site (ou d'un lien ?code=…) : déjà rempli, la famille n'a rien à retenir.
   useEffect(() => {
-    const code = findPromoCode(urlPromoCode)?.code || rememberedPromoCode();
+    // Seul un code valable pour cette session est pré-rempli.
+    const code = [urlPromoCode, rememberedPromoCode()].map((candidate) => findPromoCode(candidate, { startDate: urlStartDate })?.code).find(Boolean);
     if (!code) return;
     setFormData((prev) => (prev.legal.promoCode ? prev : { ...prev, legal: { ...prev.legal, promoCode: code } }));
   }, [urlPromoCode]);
@@ -714,7 +715,7 @@ function ReservationForm({
     discountFactor,
     transportFee: effectiveTransportFee,
     insuranceFee: formData.insuranceOpted ? insuranceFee : 0,
-    ...promoPricing(formData?.legal?.promoCode),
+    ...promoPricing(formData?.legal?.promoCode, { startDate: urlStartDate }),
   });
 
   const computedTotalPriceMin = computedRange.min;
@@ -757,7 +758,7 @@ function ReservationForm({
         basePriceMax: selectedPriceRange.max,
         childCount: nbChildren,
         discountFactor,
-        flatDiscount: promoPricing(formData?.legal?.promoCode).flatDiscount,
+        flatDiscount: promoPricing(formData?.legal?.promoCode, { startDate: urlStartDate }).flatDiscount,
         urlSejour, urlStartDate, urlEndDate, urlAgeGroup,
         // Session choisie, identifiée comme dans le backoffice ("<sejourId>__<startDate>").
         sessionId: publicSessionId(sejourId, urlStartDate),
@@ -833,7 +834,7 @@ function ReservationForm({
 
       <div className="bg-white rounded p-4 my-4">
         <form onSubmit={handleSubmit} className="space-y-6">
-          <ReservationFormFields formData={formData} handleChange={handleChange} />
+          <ReservationFormFields formData={formData} handleChange={handleChange} startDate={urlStartDate} />
 
           <PaymentOptions
             formData={formData}

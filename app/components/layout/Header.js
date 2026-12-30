@@ -1,6 +1,9 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+// useLayoutEffect côté navigateur seulement (pas d'avertissement au rendu serveur).
+const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 import Image from "next/image";
 import Link from "next/link";
 import { onAuthStateChanged } from "firebase/auth";
@@ -566,7 +569,7 @@ function ContactWidget() {
   };
 
   return (
-    <div className="fixed bottom-20 right-5 z-[65] md:bottom-6">
+    <div className="fixed bottom-[max(5rem,calc(var(--bottom-bar-height,0px)+0.75rem))] right-5 z-[65] md:bottom-[max(1.5rem,calc(var(--bottom-bar-height,0px)+0.75rem))]">
       {!open ? (
         <div className="flex items-center justify-end gap-2.5">
           <button
@@ -579,7 +582,7 @@ function ContactWidget() {
           </button>
         </div>
       ) : (
-        <div style={{ width: "min(320px, calc(100vw - 2.5rem))", maxHeight: "calc(100dvh - 7rem)", border: "1px solid #eadfce", background: "#fff", borderRadius: 14, overflowY: "auto", boxShadow: "0 20px 48px rgba(25,17,44,0.22)" }}>
+        <div style={{ width: "min(320px, calc(100vw - 2.5rem))", maxHeight: "calc(100dvh - 7rem - var(--bottom-bar-height, 0px))", border: "1px solid #eadfce", background: "#fff", borderRadius: 14, overflowY: "auto", boxShadow: "0 20px 48px rgba(25,17,44,0.22)" }}>
 
           {/* Header */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "#21153c", padding: "12px 16px", color: "#fff" }}>
@@ -700,6 +703,22 @@ export default function Header() {
   const [openKey, setOpenKey] = useState("");
   const [isAdminSession, setIsAdminSession] = useState(false);
   const campaign = promoCampaignActive() ? findPromoCode(PROMO_CAMPAIGN.code) : null;
+  // Séjours concernés et dernier jour de l'offre, affichés dans le bandeau.
+  const campaignSejours = campaign?.bannerSejours || [];
+  const campaignEnd = campaign ? PROMO_CAMPAIGN.until.split("-").reverse().slice(0, 2).join("/") : "";
+  const headerRef = useRef(null);
+
+  // Hauteur réelle de l'en-tête (le bandeau passe sur 1 à 3 lignes selon l'écran) : le contenu commence dessous.
+  useBrowserLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return undefined;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty("--header-height", `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -730,7 +749,7 @@ export default function Header() {
     <>
       <style>{injectCss}</style>
 
-      <header style={{ position: "fixed", inset: "0 0 auto 0", zIndex: 50, borderBottom: "1px solid #e9ddd0", background: "rgba(255,255,255,0.97)", backdropFilter: "blur(12px)" }}>
+      <header ref={headerRef} style={{ position: "fixed", inset: "0 0 auto 0", zIndex: 50, borderBottom: "1px solid #e9ddd0", background: "rgba(255,255,255,0.97)", backdropFilter: "blur(12px)" }}>
 
         {/* Bandeau */}
         <div style={{ background: "#B8336A" }}>
@@ -738,7 +757,7 @@ export default function Header() {
             <div className="flex flex-col items-center gap-0.5 text-white sm:flex-row sm:gap-2" style={{ margin: 0, fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.14em", lineHeight: 1.2 }}>
               {campaign ? (
                 <>
-                  <span><span aria-hidden="true" className="mr-1.5 text-[#f3d27a]">✦</span>OFFRE DE NOËL • −{campaign.value} %<span className="hidden sm:inline"> SUR LES SÉJOURS 2027</span> AVEC LE CODE {campaign.code}</span>
+                  <span><span aria-hidden="true" className="mr-1.5 text-[#f3d27a]">✦</span>NOËL • −{campaign.value} % <span>SUR {campaignSejours.length ? campaignSejours.join(", ").toUpperCase() : (campaign.scope || "").toUpperCase()} </span>JUSQU&apos;AU {campaignEnd} • CODE {campaign.code}</span>
                   <span className="hidden opacity-70 sm:inline">|</span>
                   <button
                     type="button"

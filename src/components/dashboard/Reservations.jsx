@@ -27,7 +27,7 @@ import { db } from "@/src/lib/firebase";
 import { COLLECTIONS } from "@/src/lib/firebaseCollections";
 import { siblingDiscountFactor } from "@/src/lib/pricing";
 import { CAF_EMAIL_TEXT, CAF_EMAIL_SLOT, escapeEmailHtml, renderReservationEmailContent } from "@/src/lib/reservationEmailContent";
-import { findPromoCode } from "@/src/lib/promoCodes";
+import { describePromoCode } from "@/src/lib/promoCodes";
 import { downloadParentsCsv } from "@/src/lib/parentContacts";
 import { downloadRegistrationDossier, reservationChildren } from "@/src/lib/registrationDossierPdf";
 import { DETAILED_REASONS, DISCOUNT_REASONS, FUNDER_KINDS, cafFieldsNeeded, calculateReservationQuote, discountLabel, funderLabel, quoteEmailVersion, quoteVersion, readFunders, readReservationQuote } from "@/src/lib/reservationQuote";
@@ -1070,7 +1070,8 @@ function PanelTarifTab({ item, onSave, onGoToEmail, trackActivity }) {
   const childCount = reservationChildCount(item);
   const suggestedRate = Math.round((1 - siblingDiscountFactor(childCount)) * 100);
   // Code promo saisi par la famille : en pourcentage, il se cumule avec la remise fratrie sur le prix du séjour.
-  const promo = findPromoCode(item.promoCode);
+  // Code saisi à la demande : relu tel quel, même si l'offre est terminée depuis.
+  const promo = describePromoCode(item.promoCode);
   const promoSuggestion = promo && (promo.kind === "percent"
     ? {
       kind: "percent",

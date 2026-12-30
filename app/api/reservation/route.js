@@ -263,7 +263,7 @@ export async function POST(request) {
       discountFactor: Number(discountFactor) || 1,
       flatDiscount: Number(flatDiscount) || 0,
       // Code reconnu au moment de la demande : l'onglet Tarif du dashboard le propose dans le devis.
-      promo: findPromoCode(legal.promoCode) || null,
+      promo: findPromoCode(legal.promoCode, { startDate: selectedSession?.startDate || urlStartDate }) || null,
       transportFee: Number(transportFee) || 0,
       insuranceFee: insuranceOpted ? Number(insuranceFee) : 0,
       paymentStatus,
