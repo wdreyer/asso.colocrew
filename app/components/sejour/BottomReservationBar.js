@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FaCalendarAlt, FaMoneyBillWave, FaTrain } from "react-icons/fa";
 import { extractPriceRange, formatPriceNumber } from "@/src/lib/pricing";
 import { fetchSessionFill, isSessionFull, isSessionLimited } from "@/src/lib/availability";
@@ -66,6 +66,22 @@ export default function BottomReservationBar({
   onReturnCityChange,
 }) {
   const [sessionFill, setSessionFill] = useState(new Map());
+  const barRef = useRef(null);
+
+  // Hauteur de la barre publiée pour le bouton Contact et le bandeau cookies, qui se placent au-dessus.
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return undefined;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty("--bottom-bar-height", `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--bottom-bar-height");
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,7 +119,7 @@ export default function BottomReservationBar({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 border-t border-[#e6d8e3] bg-[linear-gradient(180deg,rgba(255,255,255,0.97)_0%,rgba(255,246,251,0.97)_100%)] shadow-[0_-8px_24px_rgba(33,21,55,0.14)] backdrop-blur-md">
+    <div ref={barRef} className="fixed inset-x-0 bottom-0 z-50 border-t border-[#e6d8e3] bg-[linear-gradient(180deg,rgba(255,255,255,0.97)_0%,rgba(255,246,251,0.97)_100%)] shadow-[0_-8px_24px_rgba(33,21,55,0.14)] backdrop-blur-md">
 
       {/* ── Mobile : bouton simple ── */}
       <div className="flex items-center justify-between gap-3 px-4 py-3 md:hidden">
@@ -120,7 +136,9 @@ export default function BottomReservationBar({
       </div>
 
       {/* ── Desktop : barre complète ── */}
-      <div className="no-scrollbar hidden items-center gap-2 overflow-x-auto px-3 py-2 pr-[92px] md:flex md:px-5 md:pr-[108px] lg:justify-center">
+      {/* Les champs défilent si la place manque ; « Estimer » reste toujours visible à droite. */}
+      <div className="hidden items-center gap-2 px-3 py-2 md:flex md:px-5">
+      <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [justify-content:safe_center]">
         <span className="shrink-0 rounded-full border border-[#eadfce] bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#B8336A]">
           Tarif
         </span>
@@ -204,6 +222,7 @@ export default function BottomReservationBar({
         <span className="shrink-0 rounded-lg border border-[#e8d6e2] bg-[#fff3f8] px-2.5 py-2 text-xs font-bold text-[#B8336A]">
           Total {totalDisplay}
         </span>
+      </div>
 
         <button
           onClick={handleReservation}

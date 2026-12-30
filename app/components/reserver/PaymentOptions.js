@@ -23,8 +23,8 @@ export default function PaymentOptions({
   selectedStartDate,
   onEstimatedPriceChange,
 }) {
-  const promo = findPromoCode(formData?.legal?.promoCode);
-  const { flatDiscount, stayDiscountPercent } = promoPricing(promo?.code);
+  const promo = findPromoCode(formData?.legal?.promoCode, { startDate: selectedStartDate });
+  const { flatDiscount, stayDiscountPercent } = promoPricing(promo?.code, { startDate: selectedStartDate });
   const childCount = normalizeChildCount(numberOfChildren);
   const discountFactor = siblingDiscountFactor(childCount);
   const activeInsuranceFee = formData?.insuranceOpted ? insuranceFee : 0;
