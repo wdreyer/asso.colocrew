@@ -349,7 +349,7 @@ export default function SejourSections({
             ) : null}
           </div>
 
-          <aside className="hidden lg:block lg:sticky lg:top-[190px] lg:self-start">
+          <aside className="hidden lg:block lg:sticky lg:top-[190px] lg:self-start lg:max-h-[calc(100dvh-190px-var(--bottom-bar-height,0px)-5rem)] lg:overflow-y-auto lg:overscroll-contain lg:-mx-4 lg:px-4 lg:pb-4">
             <ReservationCard {...reservationProps} />
           </aside>
         </div>

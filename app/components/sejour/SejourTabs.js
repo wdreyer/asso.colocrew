@@ -351,7 +351,7 @@ export default function SejourTabs({
 
           </div>
 
-          <aside className="hidden lg:block lg:sticky lg:top-[128px] lg:self-start">
+          <aside className="hidden lg:block lg:sticky lg:top-[128px] lg:self-start lg:max-h-[calc(100dvh-128px-var(--bottom-bar-height,0px)-5rem)] lg:overflow-y-auto lg:overscroll-contain lg:-mx-4 lg:px-4 lg:pb-4">
             <ReservationCard
               sejour={sejour}
               selectedDate={selectedDate}
