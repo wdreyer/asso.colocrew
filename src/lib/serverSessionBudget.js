@@ -5,6 +5,7 @@ import { sessionBudgetBasis, sessionBudgetRef } from "@/src/lib/serverBudgetProj
 import { reservationMoney } from "@/src/lib/reservationMoney";
 import { FAMILY_PAYMENT_METHODS, readManualPayments } from "@/src/lib/reservationPayments";
 import { normalizeReservationStatus, reservationChildCount } from "@/src/lib/reservations";
+import { bookingChildren } from "@/src/lib/serverChildDocuments";
 import { canonicalJson, normalizeSplit, postsFromRows, resolveRow, rowName, storedRow } from "@/src/lib/sessionBudgetRows";
 
 /** Identifiant au format des postes (UUID), toujours le même pour une même ligne : rien n'est recréé. */
@@ -133,16 +134,69 @@ function isoDay(value) {
 
 const toCents = (euros) => Math.round((Number(euros) || 0) * 100);
 
+const payerKey = (funder) => funder.kind === "family" ? "family"
+  : funder.kind + ":" + funder.label.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+const byRemaining = (a, b) => b.remainingCents - a.remainingCents || b.expectedCents - a.expectedCents;
+
+/**
+ * Qui doit combien pour la session : ce que chaque payeur (CAF, ASE, autre structure, familles)
+ * doit sur les dossiers validés, ce qu'il a déjà versé et ce qu'il reste à recevoir, avec le détail
+ * par dossier. Les demandes en attente ou sur liste d'attente ne comptent pas : rien n'est sûr.
+ */
+function sessionDues(validated) {
+  const payers = new Map();
+  const files = [];
+  for (const { entry, raw, money } of validated) {
+    const file = {
+      id: entry.id, number: raw.numeroDeReservation || entry.id.slice(0, 8),
+      children: bookingChildren(raw).map((child) => child.name), estimated: !money.priced,
+      expectedCents: toCents(money.total), paidCents: toCents(money.paid), remainingCents: toCents(money.remaining),
+      parts: [],
+    };
+    for (const funder of money.funders) {
+      const part = {
+        key: payerKey(funder), kind: funder.kind, label: funder.kind === "family" ? "Famille" : funder.label,
+        expectedCents: toCents(funder.amount), paidCents: toCents(funder.paid), remainingCents: toCents(funder.remaining),
+      };
+      if (part.expectedCents <= 0 && part.paidCents <= 0) continue;
+      file.parts.push(part);
+      const payer = payers.get(part.key) || {
+        key: part.key, kind: part.kind, label: part.kind === "family" ? "Familles" : part.label,
+        expectedCents: 0, paidCents: 0, remainingCents: 0, files: [],
+      };
+      payer.expectedCents += part.expectedCents;
+      payer.paidCents += part.paidCents;
+      payer.remainingCents += part.remainingCents;
+      payer.files.push({
+        id: file.id, number: file.number, children: file.children, estimated: file.estimated,
+        expectedCents: part.expectedCents, paidCents: part.paidCents, remainingCents: part.remainingCents,
+      });
+      payers.set(part.key, payer);
+    }
+    file.parts.sort(byRemaining);
+    files.push(file);
+  }
+  const sum = (key) => files.reduce((total, file) => total + file[key], 0);
+  return {
+    payers: [...payers.values()].sort(byRemaining).map((payer) => ({ ...payer, files: payer.files.sort(byRemaining) })),
+    files: files.sort(byRemaining),
+    expectedCents: sum("expectedCents"), paidCents: sum("paidCents"), remainingCents: sum("remainingCents"),
+    estimatedFiles: files.filter((file) => file.estimated).length,
+  };
+}
+
 /**
  * Argent reçu pour la session, quel que soit le payeur : paiements des familles (virement, chèque,
  * en ligne…), aides versées (CAF, structures) et autres recettes saisies sur la session.
+ * Ventes et sommes dues : dossiers validés seulement (une demande en attente n'est pas sûre).
  */
 export function sessionReceipts(bookings, incomes = []) {
   const received = [];
+  const validated = [];
   let validatedChildren = 0;
-  // Ventes : ce que doivent les dossiers (familles et aides), que l'argent soit arrivé ou non.
+  // Ventes : ce que doivent les dossiers validés (familles et aides), que l'argent soit arrivé ou non.
   // Prix moyen : prix du séjour après remise, sans le transport, des dossiers validés qui ont un devis.
-  const sales = { validatedCents: 0, validatedRemainingCents: 0, pendingCents: 0, pendingChildren: 0, stayCents: 0, stayChildren: 0, averageStayCents: 0 };
+  const sales = { validatedCents: 0, validatedRemainingCents: 0, stayCents: 0, stayChildren: 0, averageStayCents: 0 };
   for (const entry of bookings) {
     const raw = entry.data();
     const status = normalizeReservationStatus(raw.status);
@@ -150,6 +204,7 @@ export function sessionReceipts(bookings, incomes = []) {
     const file = "Dossier " + (raw.numeroDeReservation || entry.id.slice(0, 8));
     const money = reservationMoney(raw);
     if (status === "validated") {
+      validated.push({ entry, raw, money });
       validatedChildren += reservationChildCount(raw);
       sales.validatedCents += toCents(money.total);
       sales.validatedRemainingCents += toCents(money.remaining);
@@ -157,10 +212,8 @@ export function sessionReceipts(bookings, incomes = []) {
         sales.stayCents += toCents(money.stay);
         sales.stayChildren += reservationChildCount(raw);
       }
-    } else if (status === "pending") {
-      sales.pendingChildren += reservationChildCount(raw);
-      sales.pendingCents += toCents(money.total);
     }
+    // Un acompte versé sur une demande pas encore validée est bien arrivé : il reste dans les recettes.
     const manual = readManualPayments(raw.payment).filter((payment) => !payment.cancelledAt);
     let manualCents = 0;
     for (const payment of manual) {
@@ -183,8 +236,10 @@ export function sessionReceipts(bookings, incomes = []) {
       received.push({ id: entry.id + ":" + funder.id, date: "", amountCents: toCents(funder.paid), source: "funder", label: funder.label, detail: file });
     }
   }
+  let otherCents = 0;
   for (const income of incomes) {
     if (income.status === "cancelled") continue;
+    otherCents += income.amountCents;
     received.push({
       id: income.id, date: income.date, amountCents: income.amountCents, source: "other",
       label: income.label, detail: [income.from, income.reference && "réf. " + income.reference].filter(Boolean).join(" · "), cancellable: true,
@@ -192,5 +247,8 @@ export function sessionReceipts(bookings, incomes = []) {
   }
   received.sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.amountCents - a.amountCents);
   sales.averageStayCents = sales.stayChildren > 0 ? Math.round(sales.stayCents / sales.stayChildren) : 0;
-  return { validatedChildren, sales, received, totalCents: received.reduce((sum, item) => sum + item.amountCents, 0) };
+  return {
+    validatedChildren, sales, received, totalCents: received.reduce((sum, item) => sum + item.amountCents, 0),
+    dues: { ...sessionDues(validated), otherCents },
+  };
 }

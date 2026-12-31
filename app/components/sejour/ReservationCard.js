@@ -297,13 +297,16 @@ export default function ReservationCard({
           </div>
         </div>
 
-        <button
-          onClick={handleReservation}
-          disabled={!canReserve}
-          className="w-full cursor-pointer rounded-full bg-[#B8336A] px-5 py-3 text-sm font-bold uppercase tracking-[0.08em] text-white transition hover:bg-[#982a57] disabled:cursor-not-allowed disabled:bg-[#8d8792]"
-        >
-          Estimer votre tarif
-        </button>
+        {/* Dans la colonne de droite, qui défile si la fenêtre est basse : le bouton reste visible en bas. */}
+        <div className="[aside_&]:sticky [aside_&]:-bottom-4 [aside_&]:z-10 [aside_&]:bg-[#fff8fc] [aside_&]:pt-3 [aside_&]:pb-4 [aside_&]:shadow-[0_-14px_14px_-14px_rgba(36,23,61,0.35)]">
+          <button
+            onClick={handleReservation}
+            disabled={!canReserve}
+            className="w-full cursor-pointer rounded-full bg-[#B8336A] px-5 py-3 text-sm font-bold uppercase tracking-[0.08em] text-white transition hover:bg-[#982a57] disabled:cursor-not-allowed disabled:bg-[#8d8792]"
+          >
+            Estimer votre tarif
+          </button>
+        </div>
       </div>
     </div>
   );

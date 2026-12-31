@@ -9,6 +9,7 @@ import BudgetAllocationEditor from "./BudgetAllocationEditor";
 import BudgetExpenseEntry from "./BudgetExpenseEntry";
 import BudgetProjection from "./BudgetProjection";
 import SalesClosure, { SalesClosureStatus } from "./SalesClosure";
+import SessionDues from "./SessionDues";
 import SessionReceipts from "./SessionReceipts";
 import { ReviewActions, SessionProblem, shortDate, useSessionResource } from "./SessionOperationsUi";
 
@@ -76,7 +77,7 @@ function CashCard({ receivedCents, spentCents, children, sales }) {
           </>}
         </>}
       </dl>
-      <p className="mt-1 text-xs text-[#6b5c7b]">{children} {children > 1 ? "enfants validés" : "enfant validé"}{sales?.pendingChildren > 0 && " · " + sales.pendingChildren + " en attente (" + formatBudgetAmount(sales.pendingCents) + ")"}</p>
+      <p className="mt-1 text-xs text-[#6b5c7b]">{children} {children > 1 ? "enfants validés" : "enfant validé"}</p>
     </Card>
   );
 }
@@ -539,6 +540,8 @@ export default function SessionBudget({ url, initialEdit = false, prepareFor = "
         {groups.map((group) => <EnvelopeCard key={group.payer} title={office ? PAYERS[group.payer].label : "Enveloppe direction"} payer={group.payer} total={group.total} />)}
         <Spenders spenders={spenders} totalCents={total.spentCents} office={office} active={filters.person} onPick={(name) => showJournal({ person: name })} />
       </div>
+
+      {office && data.receipts?.dues && <SessionDues dues={data.receipts.dues} />}
 
       {office && toReview.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f6dfa4] bg-[#fff8e6] px-4 py-3 text-sm text-[#855609]">
